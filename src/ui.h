@@ -5,13 +5,13 @@ const char UI[] PROGMEM=R"PAGE(<!doctype html>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:980px;padding:20px;background:#0b1521;color:#e5f1fc;font:15px system-ui}header,nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:23px;margin:6px 0}small,label,th{color:#a7bed2;font-weight:500}nav{margin:22px 0}button,input{font:inherit;color:inherit;background:#20374c;border:1px solid #33516d;border-radius:9px;padding:10px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}.on,button:hover:enabled{color:#08241c;background:#58e4bd}article{padding:18px;border:1px solid #294054;background:#122335;border-radius:15px;margin-bottom:14px;overflow:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.grid b{display:block;font:600 19px monospace;margin:7px 0}#slots{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:14px 0}i{text-align:center;background:#24394e;font:16px monospace;padding:10px 0;border-radius:5px}.now{outline:2px solid #ffbc54}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:9px 5px;border-bottom:1px solid #304557}td:last-child{overflow-wrap:anywhere;max-width:300px}input:not([type=checkbox]){display:block;width:100%;margin-top:5px}form .grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:20px}#msg{color:#ffc973;position:sticky;top:0;background:#0b1521;z-index:2}pre{line-height:1.6}#state{color:#58e4bd}button{font-weight:550}@media(max-width:600px){body{padding:10px}#slots{grid-template-columns:repeat(8,1fr)}article{padding:12px}nav{gap:4px}button{font-size:13px;padding:9px}}
 </style>
-<header><div><small>ESP32　/　POCSAG 1200　/　v0.2.1</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
+<header><div><small>ESP32　/　POCSAG 1200　/　v0.2.2</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
 <nav></nav><p id="msg" role="status"></p>
 <section><article><div id="metrics" class="grid"></div></article>
 <article><b id="slotTitle"></b><div id="slots"></div><small id="legend"></small></article>
 <article><div id="system" class="grid"></div></article></section>
 <section hidden><article><div class="bar"><button id="prev">←</button><span id="page"></span><button id="next">→</button><label><input id="text" type="checkbox"><span id="show"></span></label></div><table><thead id="head"></thead><tbody id="rows"></tbody></table></article></section>
-<section hidden><article><form id="settings"><div class="grid" id="fields"></div><button class="on" id="save"></button></form></article></section>
+<section hidden><article><form id="settings"><div class="grid" id="fields"></div><button class="on" id="save"></button> <button type="button" id="wifiOnly"></button></form></article></section>
 <section hidden><article class="bar"><button id="wake">OLED</button><button id="test"></button><button id="restart"></button></article>
 <article><b id="otaLabel"></b><input type="file" id="file" accept=".bin"><p><button id="ota">OTA</button></p></article>
 <article><b id="logTitle"></b><pre id="log"></pre></article></section>
@@ -65,6 +65,12 @@ cfg=await get('config');$('title').textContent=(cfg.call||'DAPNET')+' / '+(cfg.a
 let keep=L(' • prázdné ponechá původní',' • blank keeps existing');
 for(let [k,label,type='text',min,max] of [['ssid','Wi-Fi SSID'],['pass',L('Heslo Wi-Fi','Wi-Fi password')+keep,'password'],['server','DAPNET server'],['call','Callsign'],['key','AuthKey'+keep,'password'],['ric',L('Vlastní RIC (0 vypne test)','Own RIC (0 disables test)'),'number',0,2097151],['power',L('Výkon (dBm)','Power (dBm)'),'number',2,17],['offset','Offset (Hz)','number',-3000,3000],['invert',L('Inverze bitů','Invert bits'),'checkbox'],['tx',L('Povolit vysílání','Enable TX'),'checkbox']]){
 let l=document.createElement('label'),i=document.createElement('input');l.textContent=label+' ';i.name=k;i.type=type;if(type==='checkbox'){i.checked=!!cfg[k];i.value=1}else if(type==='password')i.autocomplete='new-password';else{i.value=cfg[k];i.required=true}if(type==='number'){i.min=min;i.max=max}l.append(i);$('fields').append(l)}
+$('wifiOnly').textContent=L('Uložit jen Wi-Fi a restartovat','Save Wi-Fi only and restart');
+$('wifiOnly').onclick=()=>{
+ const f=$('settings').elements;
+ if(!f.ssid.reportValidity()||!confirm($('wifiOnly').textContent+'?'))return;
+ post('wifi',new URLSearchParams({ssid:f.ssid.value,pass:f.pass.value}),true)
+};
 $('settings').onsubmit=e=>{e.preventDefault();if(confirm($('save').textContent+'?'))post('save',new URLSearchParams(new FormData(e.target)),true)};
 for(let k of ['wake','restart','test'])$(k).onclick=()=>{if(k==='wake'||confirm($(k).textContent+'?'))post(k,null,k==='restart')};
 $('ota').disabled=!!cfg.tx;$('ota').onclick=()=>{let file=$('file').files[0];if(file&&confirm('OTA '+file.name+'?')){let f=new FormData();f.append('firmware',file);post('ota',f,true)}};

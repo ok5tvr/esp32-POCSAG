@@ -106,7 +106,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.2.1 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.2.2 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -162,6 +162,39 @@ void dispatch() {
   count--;
 }
 #include "display.h"
+uint32_t wifiSince;
+void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+    associated = true;
+    wifiReason = 0;
+    Serial.println("WiFi associated, waiting for DHCP");
+  } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    associated = false;
+    unsigned reason = info.wifi_sta_disconnected.reason;
+    // Do not replace the useful reason with our local disconnect.
+    if (reason != 8) {
+      wifiReason = reason;
+      Serial.printf("WiFi: %s (%u)\n", wifiHint(reason), reason);
+    }
+  }
+}
+void startWifi() {
+  wifiSince = millis();
+  Serial.printf("WiFi: connecting via %s, SSID: %s\n",
+                fromNvs ? "NVS" : "config", cfg.ssid);
+  WiFi.begin(cfg.ssid, cfg.pass);
+}
+void wifiTick() {
+  if (setupAP) return;
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiSince = millis();
+    wifiReason = 0;
+  } else if (retryWifi(millis(), wifiSince, associated.load())) {
+    if (associated) Serial.println("DHCP timeout");
+    WiFi.disconnect(false, false);
+    startWifi();
+  }
+}
 void setup() {
   Serial.begin(115200);
   pinMode(0, INPUT_PULLUP);
@@ -181,8 +214,9 @@ void setup() {
     note("Setup AP");
   } else {
     WiFi.mode(WIFI_STA);
-    WiFi.setAutoReconnect(true);
-    WiFi.begin(cfg.ssid, cfg.pass);
+    WiFi.onEvent(wifiEvent);
+    WiFi.setAutoReconnect(false);
+    startWifi();
     sntp_set_time_sync_notification_cb(synced);
     sntp_set_sync_interval(900000);
     configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
@@ -200,6 +234,7 @@ void loop() {
     delay(10);
     return;
   }
+  wifiTick();
   if (!setupAP && WiFi.status() == WL_CONNECTED && !mdns) {
     mdns = MDNS.begin("dapnet");
     if (mdns)

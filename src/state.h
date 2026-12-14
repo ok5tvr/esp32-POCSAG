@@ -16,7 +16,11 @@ struct Config {
 Preferences prefs;
 bool setupAP;
 String apName, token;
-RTC_DATA_ATTR uint32_t recovery;
+RTC_NOINIT_ATTR uint32_t recovery;
+#include "wifi_status.h"
+std::atomic<unsigned> wifiReason(0);
+std::atomic<bool> associated(false);
+bool fromNvs = false;
 String randomKey() {
   char key[17];
   snprintf(key, sizeof key, "%08X%08X", esp_random(), esp_random());
@@ -25,7 +29,7 @@ String randomKey() {
 void loadConfig() {
   prefs.begin("dapnet", false);
   if (prefs.getBytesLength("v2") == sizeof cfg)
-    prefs.getBytes("v2", &cfg, sizeof cfg);
+    fromNvs = prefs.getBytes("v2", &cfg, sizeof cfg) == sizeof cfg;
   if (!cfg.admin[0]) {
     String password = prefs.getString("admin", "");
     if (password.isEmpty()) {

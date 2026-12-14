@@ -94,6 +94,14 @@ void displayTick() {
     row(2, setupAP ? "WiFi + admin key" : "Admin password");
     for (int i = 0; i < 3; i++)
       row(3 + i, String(cfg.admin).substring(16 * i, 16 * i + 16));
+  } else if (!ip.length()) {
+    unsigned code = wifiReason.load();
+    row(0, fromNvs ? "WiFi / NVS" : "WiFi / config");
+    row(1, cfg.ssid);
+    row(2, associated ? "Waiting DHCP" : wifiHint(code));
+    row(3, code ? String("Reason ") + code : String(""));
+    row(4, "Auto retry");
+    row(5, "BOOT 6s: setup AP");
   } else {
     row(0, String(cfg.call) + " " + (cfg.tx ? "TX" : "MON"));
     row(1, ip.length() ? "IP " + ip : "WiFi ...");

@@ -114,23 +114,29 @@ void restartSoon() {
   delay(650);
   ESP.restart();
 }
-void saveConfig() {
+void saveConfig(bool wifiOnly) {
   Config c = cfg;
   int ric;
   if (!field("ssid", c.ssid, sizeof c.ssid) ||
-      !field("pass", c.pass, sizeof c.pass, true) ||
+      !field("pass", c.pass, sizeof c.pass, true)) {
+    reply(400, "false");
+    return;
+  }
+  if (!wifiOnly && (
       !field("server", c.server, sizeof c.server) || strpbrk(c.server, "/:") ||
       !field("call", c.call, sizeof c.call) ||
       !field("key", c.key, sizeof c.key, true) || !c.key[0] ||
       !numberArg("power", 2, 17, c.power) ||
       !numberArg("offset", -3000, 3000, c.offset) ||
-      !numberArg("ric", 0, 2097151, ric)) {
+      !numberArg("ric", 0, 2097151, ric))) {
     reply(400, "false");
     return;
   }
-  c.ric = ric;
-  c.tx = web.arg("tx") == "1";
-  c.invert = web.arg("invert") == "1";
+  if (!wifiOnly) {
+    c.ric = ric;
+    c.tx = web.arg("tx") == "1";
+    c.invert = web.arg("invert") == "1";
+  }
   if (!pauseForRestart())
     return;
   if (prefs.putBytes("v2", &c, sizeof c) != sizeof c) {
@@ -213,8 +219,8 @@ void serve(void *) {
         reply(409, "false");
         return;
       }
-      if (path == "/save")
-        return saveConfig();
+      if (path == "/save" || path == "/wifi")
+        return saveConfig(path == "/wifi");
       if (path == "/restart")
         return restartSoon();
       if (path == "/test") {

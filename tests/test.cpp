@@ -1,3 +1,4 @@
+#include "../src/wifi_status.h"
 #include "../src/indicator.h"
 #include "../src/pager.h"
 #include <cassert>
@@ -8,6 +9,11 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  assert(!retryWifi(14999, 0, false) && retryWifi(15000, 0, false));
+  assert(!retryWifi(44999, 0, true) && retryWifi(45000, 0, true));
+  assert(retryWifi(14999, UINT32_MAX, false));
+  assert(!strcmp(wifiHint(201), "SSID not found"));
+  assert(!strcmp(wifiHint(204), "Check key/WPA"));
   for (unsigned ms = 0; ms < 2000; ++ms) {
     assert(ledLevel(ms, true, true, false, true));
     assert(ledLevel(ms, false, true, false, true) == (ms < 80));

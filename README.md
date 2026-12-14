@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.2.1
+## První spuštění • v0.2.2
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -66,3 +66,14 @@ Vestavěná uživatelská LED pracuje i při vypnutém OLED. Signalizace využí
 | Rychlé pravidelné blikání 4× za sekundu | Chyba rádia, má přednost před stavem sítě |
 
 Výchozí polarita je aktivní HIGH. Pokud LED na tvé revizi svítí obráceně, do sekce `[env:ttgo]` v `platformio.ini` přidej `build_flags = -DDAPNET_LED_ACTIVE_LOW=1` a firmware znovu sestav. Kontrolky napájení a nabíjení firmware neovládá.
+
+## Wi-Fi bez IP adresy
+
+Po krátkém stisku BOOT ukáže OLED při potížích název sítě (prvních 20 znaků), zdroj konfigurace a poslední chybu. Sériový monitor 115200 Bd uvádí i celý název sítě. Heslo se nevypisuje.
+
+- **WiFi / NVS** znamená uložené nastavení z webu. Přepsání hlavičky v projektu ho nezmění.
+- **SSID not found (201)** — ověř přesný název, dosah a dostupnost 2,4GHz sítě.
+- **Check key/WPA** — zkontroluj heslo, zabezpečení a kvalitu signálu. Hláška sama nepotvrzuje chybné heslo.
+- **Waiting DHCP** — zařízení se připojilo k přístupovému bodu a čeká na přidělení IP adresy. Ověř DHCP na routeru.
+
+Pokus se opakuje po 15 sekundách, při čekání na DHCP po 45 sekundách od zahájení pokusu. Pro opravu podrž BOOT za provozu alespoň 6 sekund a uvolni. Připoj se k hotspotu podle OLED, otevři http://192.168.4.1 a použij volbu **Uložit jen Wi-Fi a restartovat**. Ostatní uložené hodnoty včetně režimu TX zůstanou beze změny. Prázdné pole hesla zachová staré heslo, při opravě ho proto zadej znovu.
