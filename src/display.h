@@ -29,13 +29,65 @@ void readButton(void *) {
     delay(20);
   }
 }
-bool sleeping = false, dimmed = false, showPassword = false;
+bool showPassword = false;
+std::atomic<bool> sleeping(false);
+SemaphoreHandle_t oledMutex;
+struct OledGuard {
+  OledGuard() { xSemaphoreTake(oledMutex, portMAX_DELAY); }
+  ~OledGuard() { xSemaphoreGive(oledMutex); }
+};
+bool passwordVisible() {
+  return showPassword && oledPhase(millis(), awakeAt) == OledPhase::Info;
+}
+
+// Draw the small ring directly: the built-in font does not decode UTF-8 º.
+void drawFish(uint32_t elapsed) {
+  const FishPose fish = fishPose(elapsed);
+  const char *body = fish.right ? "><((( >" : "< )))><";
+  screen.clearDisplay();
+  for (int i = 0; i < 7; ++i) {
+    int x = fish.x + 6 * i;
+    if (body[i] == ' ')
+      screen.drawCircle(x + 2, fish.y + 2, 1, SSD1306_WHITE);
+    else
+      screen.drawChar(x, fish.y, body[i], SSD1306_WHITE, SSD1306_BLACK, 1);
+  }
+  screen.display();
+}
+
+// Keep the animation moving while the main loop streams an RF frame.
+void runSaver(void *) {
+  bool swimming = false;
+  for (;;) {
+    {
+      OledGuard guard;
+      uint32_t now = millis();
+      OledPhase phase = oledPhase(now, awakeAt);
+      if (sleeping || phase == OledPhase::Info) {
+        swimming = false;
+      } else if (phase == OledPhase::Off) {
+        screen.ssd1306_command(SSD1306_DISPLAYOFF);
+        sleeping = true;
+        swimming = false;
+      } else {
+        if (!swimming) {
+          screen.ssd1306_command(SSD1306_SETCONTRAST);
+          screen.ssd1306_command(0x20);
+          swimming = true;
+        }
+        drawFish(now - awakeAt - infoMs);
+      }
+    }
+    delay(swimming ? 60 : 100);
+  }
+}
 String lastIP;
 void wakeOLED(bool password = false) {
+  OledGuard guard;
   awakeAt = millis();
   lastDraw = awakeAt - 1000;
   showPassword = password;
-  sleeping = dimmed = false;
+  sleeping = false;
   if (oled) {
     screen.ssd1306_command(SSD1306_DISPLAYON);
     screen.ssd1306_command(SSD1306_SETCONTRAST);
@@ -54,7 +106,7 @@ void displayTick() {
     static bool seen = false;
     if (ip.length() && !seen) {
       seen = true;
-      if (!showPassword || sleeping) wakeOLED();
+      if (!passwordVisible()) wakeOLED();
     }
   }
   unsigned action = buttonAction.exchange(0);
@@ -64,24 +116,14 @@ void displayTick() {
   }
   if (action)
     wakeOLED(action == 2);
-  if (wakeRequested.exchange(false) && (!showPassword || sleeping))
+  if (wakeRequested.exchange(false) && (!passwordVisible()))
     wakeOLED();
   if (!oled || sleeping)
     return;
-  // Sample only after every wakeOLED call. A previous tick can underflow age.
   uint32_t now = millis();
-  uint32_t age = now - awakeAt;
-  if (oledOff(now, awakeAt)) {
-    screen.ssd1306_command(SSD1306_DISPLAYOFF);
-    sleeping = true;
+  if (oledPhase(now, awakeAt) != OledPhase::Info || now - lastDraw < 1000)
     return;
-  }
-  if (age >= 15000 && !dimmed) {
-    screen.dim(true);
-    dimmed = true;
-  }
-  if (now - lastDraw < 1000)
-    return;
+  OledGuard displayGuard;
   lastDraw = now;
   screen.clearDisplay();
   screen.setTextWrap(false);
@@ -91,16 +133,12 @@ void displayTick() {
     screen.setCursor(x, y + 10 * i);
     screen.print(value.substring(0, 20));
   };
-  if (age < 60000 && (apVisible() || showPassword)) {
+  if (apVisible() || showPassword) {
     row(0, apVisible() ? apName : "DAPNET / admin");
     row(1, ip);
     row(2, apVisible() ? "WiFi + admin key" : "Admin password");
     row(3, cfg.admin);
     row(5, "User: admin");
-  } else if (apVisible()) {
-    row(0, apName);
-    row(1, ip);
-    row(3, "BOOT / USB SHOW");
   } else if (!ip.length()) {
     unsigned code = wifiReason.load();
     row(0, fromNvs ? "WiFi / NVS" : "WiFi / config");

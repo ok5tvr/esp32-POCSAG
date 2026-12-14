@@ -7,7 +7,7 @@ const char UI[] PROGMEM=R"PAGE(<!doctype html>
 #filters label{display:block;margin:16px 0 6px}textarea{width:100%;padding:10px;background:#0b1521;color:inherit;border:1px solid #33516d;border-radius:8px;resize:vertical;font:15px monospace}#filters small{display:block;margin:6px 0 12px;line-height:1.55}#example{font-size:13px;margin-top:8px}
 #slotBox{margin:18px 0;padding:16px 0;border-block:1px solid #33516d}#slotKeys{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:12px 0}#slotKeys button{padding:10px 0}#slotKeys button:disabled{opacity:.75}.excluded{background:#465369;text-decoration:line-through}#selectionInfo{display:block;margin:10px 0}#slotBox label{display:block;margin:12px 0}
 </style>
-<header><div><small>ESP32　/　POCSAG 1200　/　v0.3.2</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
+<header><div><small>ESP32　/　POCSAG 1200　/　v0.3.3</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
 <nav></nav><p id="msg" role="status"></p>
 <section><article><div id="metrics" class="grid"></div></article>
 <article><b id="slotTitle"></b><div id="slots"></div><small id="legend"></small></article>

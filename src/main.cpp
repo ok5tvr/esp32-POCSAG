@@ -114,7 +114,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.3.2 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.3.3 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -271,7 +271,7 @@ void wifiTick() {
     if (WiFi.softAPdisconnect(true)) {
       rescueAP = false;
       apReady = false;
-      if (!showPassword || sleeping) wakeOLED();
+      if (!passwordVisible()) wakeOLED();
     }
     break;
   case WifiStep::Disconnect:
@@ -287,9 +287,11 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.3.2 | USB: SHOW / AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.3.3 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
+  oledMutex = xSemaphoreCreateMutex();
+  configASSERT(oledMutex);
   testQueue = xQueueCreate(1, sizeof(Page));
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -322,6 +324,12 @@ void setup() {
   snap.radio = radioOK;
   wakeOLED();
   displayTick();
+  if (oled && xTaskCreatePinnedToCore(runSaver, "oled", 3072, nullptr, 1,
+                                    nullptr, 0) != pdPASS) {
+    Serial.println("OLED saver unavailable");
+    screen.ssd1306_command(SSD1306_DISPLAYOFF);
+    oled = false;
+  }
   xTaskCreatePinnedToCore(readButton, "button", 2048, nullptr, 1, nullptr, 0);
   xTaskCreatePinnedToCore(serve, "http", 12288, nullptr, 1, nullptr, 0);
 }

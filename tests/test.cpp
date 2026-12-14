@@ -30,8 +30,18 @@ int main() {
   assert(!parseChannel("439.999", 1000, hz));
   assert(!parseChannel("430", -1, hz));
   assert(hz == 430000000u);
-  assert(!oledOff(299999,0) && oledOff(300000,0));
-  assert(oledOff(299999,UINT32_MAX));
+  for (uint32_t start : {0u, UINT32_MAX-20000u}) {
+    assert(oledPhase(start+59999u,start)==OledPhase::Info);
+    assert(oledPhase(start+60000u,start)==OledPhase::Fish);
+    assert(oledPhase(start+239999u,start)==OledPhase::Fish);
+    assert(oledPhase(start+240000u,start)==OledPhase::Off);
+    assert(oledPhase(start+240001u,start+240001u)==OledPhase::Info);
+  }
+  for (unsigned ms=0; ms<fishMs; ms+=90) {
+    FishPose f=fishPose(ms);
+    assert(f.x>=0 && f.x+42<=128 && f.y>=0 && f.y+8<=64);
+  }
+  assert(fishPose(0).right && !fishPose(84*90).right);
   TxFilters rules{};
   Pattern re;
   assert(!rules.check(re,8,"OK"));

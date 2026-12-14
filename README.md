@@ -36,7 +36,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.3.2
+## První spuštění • v0.3.3
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -55,7 +55,7 @@ DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nasta
 
 Nedrž BOOT při zapínání desky. Pokud na tvé revizi tlačítko chybí, lze připojit momentové tlačítko mezi GPIO0 a GND. Bez OLED použij příkaz `SHOW` přes USB. RESET/EN vždy restartuje desku.
 
-Obraz se posouvá o několik pixelů, po 15 sekundách klesne kontrast a po 5 minutách se panel vypne. Heslo se skryje už po 60 sekundách. Provoz rádia pokračuje. Displej lze probudit i ze stránky Servis. Běžné zprávy jej nerozsvěcují.
+První minutu OLED zobrazuje stavové informace. Další tři minuty po ztlumeném displeji plave rybka `><(((º>`, která u okrajů mění směr. Po čtyřech minutách od probuzení se OLED vypne. Krátký stisk BOOT nebo volba **Servis → Probudit OLED** spustí cyklus znovu. Příkaz `SHOW` zobrazí heslo na jednu minutu. Přijaté zprávy časovač neobnovují. Rádio i stavová LED pracují dál.
 
 ## Správa a soukromí
 
