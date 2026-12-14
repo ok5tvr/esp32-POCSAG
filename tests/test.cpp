@@ -13,6 +13,13 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  const auto granted = slotMask("048C");
+  assert(txSlots(granted, 0) == granted);
+  assert(txSlots(granted, slotMask("018")) == slotMask("08"));
+  assert(!txSlots(granted, slotMask("1F")));
+  assert(!txSlots(0, 0xffff));
+  assert(!allowed(4*6400+200, txSlots(granted, slotMask("08")), 140));
+  assert(allowed(8*6400+200, txSlots(granted, slotMask("08")), 140));
   uint32_t hz=0;
   assert(parseChannel("439,9875", 0, hz) && hz == defaultChannelHz);
   assert(frfWord(hz,0) == 7208755u);

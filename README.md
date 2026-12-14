@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.3.1
+## První spuštění • v0.3.2
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -110,3 +110,9 @@ V TX se zprávy kontrolují před vložením do fronty. Filtrované síťové zp
 ## Změna kmitočtu
 
 V Nastavení zadej **Kmitočet POCSAG (MHz)**, například `439,9875` nebo `439.9875`. Korekce v Hz se přičítá samostatně. Pole ukazuje výslednou požadovanou hodnotu před zaokrouhlením na krok syntetizátoru. Firmware přijímá kmitočty od 430 MHz do méně než 440 MHz včetně kontroly korekce. Použij kmitočet koordinovaný pro svůj vysílač. Klikni na **Uložit a restartovat**. Při aktualizaci ze starší verze zůstane původní kmitočet i korekce.
+
+## Časové sloty pro vysílání
+
+V Nastavení je výchozí automatický režim. Po jeho vypnutí vyber na tlačítkách 0–F sloty, které chceš používat, a klikni na **Uložit a restartovat**. Náhled ukazuje průnik výběru s aktuálním přídělem. Při přídělu 048C a výběru 08 se vysílá jen ve slotech 0 a 8.
+
+Při každé změně přídělu se výběr vyhodnotí znovu. Bez společného slotu zůstává síť připojená, vysílání se zablokuje a nové zprávy v režimu TX dostanou stav NO SLOT. Omezení platí také pro servisní test. Méně slotů může prodloužit čekání ve frontě.

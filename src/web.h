@@ -48,7 +48,8 @@ void statusApi() {
       out += ',';
     out += "[" + String(e.at) + "," + quoteJson(e.what) + "]";
   }
-  reply(200, out + "],\"filtered\":" + filteredCount.load() + "}");
+  reply(200, out + "],\"filtered\":" + filteredCount.load() +
+             ",\"txMask\":" + txSlots(s.mask, cfg.slotSelection) + "}");
 }
 void historyApi() {
   unsigned start = constrain(web.arg("start").toInt(), 0L, 90L);
@@ -170,6 +171,12 @@ void saveConfig(bool wifiOnly) {
       reply(400, quoteJson("430 <= MHz < 440"));
       return;
     }
+    String selected = web.arg("slotSelection");
+    c.slotSelection = selected == "AUTO" ? 0 : slotMask(selected.c_str());
+    if (selected != "AUTO" && (!c.slotSelection || selected.length() > 16)) {
+      reply(400, quoteJson("Invalid slots"));
+      return;
+    }
     c.ric = ric;
     c.tx = web.arg("tx") == "1";
     c.invert = web.arg("invert") == "1";
@@ -252,6 +259,7 @@ void serve(void *) {
                        ",\"ssid\":" + quoteJson(cfg.ssid) +
                        ",\"call\":" + quoteJson(cfg.call) + ",\"server\":" +
                        quoteJson(cfg.server) + ",\"power\":" + cfg.power +
+                       ",\"slotSelection\":" + cfg.slotSelection +
                        ",\"channelHz\":" + cfg.channelHz +
                        ",\"offset\":" + cfg.offset + ",\"tx\":" + int(cfg.tx) +
                        ",\"invert\":" + int(cfg.invert) +
@@ -286,7 +294,7 @@ void serve(void *) {
         snprintf(p.msg, sizeof p.msg, "%s DAPNET TEST", cfg.call);
         const char *blocked = filtersReady ? filters.check(webPattern,p.ric,p.msg) : "FILTER ERR";
         if (blocked) { reply(422,quoteJson(blocked)); return; }
-        bool ok = cfg.tx && cfg.ric && s.ntp && s.radio && s.mask && s.q < 48 &&
+        bool ok = cfg.tx && cfg.ric && s.ntp && s.radio && txSlots(s.mask, cfg.slotSelection) && s.q < 48 &&
                   xQueueSend(testQueue, &p, 0) == pdTRUE;
         reply(ok ? 200 : 409, ok ? "true" : "false");
         return;

@@ -49,12 +49,12 @@ void enqueue(Page &p) {
       return;
     }
   }
-  if (cfg.tx && validTime() && radioOK && count < 48 && slots) {
+  if (cfg.tx && validTime() && radioOK && count < 48 && txSlots(slots, cfg.slotSelection)) {
     recordPage(p, "QUEUE", true);
     p.arrival = millis();
     queueBuf[(head + count++) % 48] = p;
   } else {
-    recordPage(p, cfg.tx ? "DROP" : "MON", validTime());
+    recordPage(p, !cfg.tx ? "MON" : slots && !txSlots(slots, cfg.slotSelection) ? "NO SLOT" : "DROP", validTime());
     if (cfg.tx)
       dropped++;
   }
@@ -82,7 +82,7 @@ void processLine(char *s) {
   if (!strncmp(s, "4:", 2)) {
     slots = slotMask(s + 2);
     if (slots)
-      note("Slots assigned");
+      note(txSlots(slots, cfg.slotSelection) ? "Slots assigned" : "No matching TX slots");
     if (!slots) {
       disconnectNode();
       return;
@@ -114,7 +114,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.3.1 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.3.2 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -146,8 +146,8 @@ void dispatch() {
     frame.encode(p);
     timeval now;
     gettimeofday(&now, nullptr);
-    if (!allowed(uint64_t(now.tv_sec) * 1000 + now.tv_usec / 1000, slots,
-                 frame.n))
+    if (!allowed(uint64_t(now.tv_sec) * 1000 + now.tv_usec / 1000,
+                 txSlots(slots, cfg.slotSelection), frame.n))
       return;
     sending = true;
     if (restartPending) {
@@ -287,7 +287,7 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.3.1 | USB: SHOW / AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.3.2 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   testQueue = xQueueCreate(1, sizeof(Page));
@@ -356,12 +356,12 @@ void loop() {
   if (millis() - lastDisplay >= 5000) {
     lastDisplay = millis();
     Serial.printf(
-        "DAPNET %s %s RF:%d NTP:%d mask:%04X Q:%u RX:%u TX:%u ERR:%u Drop:%u\n",
+        "DAPNET %s %s RF:%d NTP:%d mask:%04X TXmask:%04X Q:%u RX:%u TX:%u ERR:%u Drop:%u\n",
         cfg.tx ? "TX" : "MON",
         slots    ? "ONLINE"
         : online ? "LOGIN"
                  : "OFFLINE",
-        radioOK, validTime(), slots, count, received, transmitted, errors,
+        radioOK, validTime(), slots, txSlots(slots, cfg.slotSelection), count, received, transmitted, errors,
         dropped);
   }
   delay(5);

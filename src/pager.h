@@ -28,6 +28,10 @@ inline uint16_t slotMask(const char *s) {
   }
   return mask;
 }
+// Zero is automatic. A local selection can only narrow the server grant.
+inline uint16_t txSlots(uint16_t assigned, uint32_t selection) {
+  return selection ? uint16_t(assigned & selection) : assigned;
+}
 inline bool allowed(uint64_t ms, uint16_t mask, unsigned bytes) {
   unsigned phase = ms % 6400;
   return (mask & (1u << ((ms / 6400) % 16))) && phase >= 200 &&

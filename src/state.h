@@ -16,6 +16,7 @@ struct Config {
   bool invert = INVERT_BITS, tx = ENABLE_TX;
   unsigned ric = 0;
   uint32_t channelHz = defaultChannelHz;
+  uint32_t slotSelection = 0;
 } cfg;
 Preferences prefs;
 TxFilters filters{};
@@ -48,9 +49,10 @@ void loadConfig() {
     }
   }
   if (prefs.isKey("v2")) {
-    // Older blobs end after ric. Leave the new field at its default.
+    // Before 0.3.1 the blob ended after ric, in 0.3.1 after channelHz.
     const size_t size = prefs.getBytesLength("v2");
-    if (size == offsetof(Config, channelHz) || size == sizeof cfg)
+    if (size == offsetof(Config, channelHz) ||
+        size == offsetof(Config, slotSelection) || size == sizeof cfg)
       fromNvs = prefs.getBytes("v2", &cfg, size) == size;
   }
   if (!cfg.admin[0]) {
