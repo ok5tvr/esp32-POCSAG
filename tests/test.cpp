@@ -1,0 +1,42 @@
+#include "../src/pager.h"
+#include <cassert>
+uint32_t word(const Frame &f, int i) {
+  uint32_t v = 0;
+  for (int k = 0; k < 4; k++)
+    v = v * 256 + f.bytes[4 * i + k];
+  return v;
+}
+int main() {
+  assert(slotMask("048C") == 0x1111);
+  assert(slotMask("0z") == 0);
+  assert(!allowed(0, 1, 140) && allowed(200, 1, 140) && !allowed(6000, 1, 140));
+  assert(!allowed(6600, 1, 140) && allowed(6600, 2, 140));
+  assert(allowed(102600, 1, 140));
+  assert(bch(0x7a89c197u & 0xfffff800) == 0x7a89c197);
+  Page p{};
+  assert(!parsePage("6:1:200000:3:A", p));
+  assert(!parsePage("6:1:ff:4:A", p));
+  assert(!parsePage("5:1:ff:0:a", p));
+  assert(parsePage("6:1:3EC:3:A:B", p) && p.ric == 1004 &&
+         !strcmp(p.msg, "A:B"));
+  Frame f;
+  f.encode(p);
+  assert(f.n == 140 && word(f, 18) == 0x7cd215d8 && word(f, 26) == 0x7a89c197);
+  assert(word(f, 27) >> 11 == ((125u << 2) | 3));
+  assert((word(f, 28) >> 24) == 0xc1);
+  assert(parsePage("5:1:9C8:0:193500 161018", p));
+  f.encode(p);
+  assert((word(f, 20) >> 27) == 0x18);
+  for (int ric = 0; ric < 8; ric++)
+    for (int n = 0; n <= 240; n++) {
+      p.ric = ric;
+      p.numeric = false;
+      memset(p.msg, 'Z', n);
+      p.msg[n] = 0;
+      f.encode(p);
+      assert(f.n <= sizeof f.bytes && (f.n - 72) % 68 == 0);
+      for (unsigned i = 18; i < f.n / 4; i++)
+        assert(!__builtin_parity(word(f, i)));
+    }
+  puts("PASS");
+}

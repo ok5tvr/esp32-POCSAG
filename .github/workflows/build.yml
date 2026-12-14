@@ -1,0 +1,13 @@
+name: Firmware
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  ttgo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++11 -Wall -Wextra -Werror tests/test.cpp -o /tmp/pager && /tmp/pager
+      - run: pip install platformio==6.1.18
+      - run: pio run -e ttgo
+      - run: sed 's/ENABLE_TX false/ENABLE_TX true/' src/config.example.h > src/config.h && pio run -e ttgo
