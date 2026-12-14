@@ -19,7 +19,7 @@ DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nasta
 ## Zprovoznění ve VS Code
 
 1. Nainstaluj rozšíření PlatformIO IDE. Otevři kořen klonovaného projektu.
-2. Zkopíruj `src/config.example.h` do `src/config.h`. V PowerShellu použij `Copy-Item src/config.example.h src/config.h`.
+2. Zkopíruj `src/config.example.h` do `src/dapnet_config.h`. V PowerShellu použij `Copy-Item src/config.example.h src/dapnet_config.h`.
 3. Vyplň WIFI_NAME a WIFI_PASS pro 2,4 GHz, SERVER_NAME jako adresu uzlu ze stávající konfigurace DAPNET Gateway bez portu, TX_CALL a AUTH_KEY z registrace vysílače. Nepoužívej heslo webového účtu. Konfigurace je ignorována Gitem. Nesdílej ani sestavenou binárku s klíčem. Protokol přenáší údaje nešifrovaně.
 4. V Pi-Star vypni POCSAG a odpoj původní DAPNET Gateway před přihlášením stejnou značkou. Ostatní režimy mohou zůstat aktivní. I MON potvrzuje zprávy serveru a zahazuje je.
 5. Připoj anténu nebo vhodnou umělou zátěž. V terminálu PlatformIO spusť `pio run -e ttgo -t upload` a poté `pio device monitor -b 115200`.

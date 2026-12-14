@@ -1,3 +1,4 @@
 .pio/
 .vscode/
+src/dapnet_config.h
 src/config.h

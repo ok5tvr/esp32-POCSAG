@@ -2,8 +2,8 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
-#if __has_include("config.h")
-#include "config.h"
+#if __has_include("dapnet_config.h")
+#include "dapnet_config.h"
 #else
 #include "config.example.h"
 #endif
