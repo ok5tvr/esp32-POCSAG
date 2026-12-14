@@ -38,7 +38,7 @@ void statusApi() {
       int(sending.load()), unsigned(esp_timer_get_time() / 1000000),
       ESP.getFreeHeap(), int(WiFi.RSSI()), (unsigned long)t.tv_sec,
       unsigned(((uint64_t)t.tv_sec * 1000 + t.tv_usec / 1000) / 6400 % 16),
-      (setupAP ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str());
+      (apVisible() ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str());
   String out = data;
   for (unsigned i = 0; i < 24 && i < ev; i++) {
     auto e = logCopy[(ev - 1 - i) % 24];
@@ -122,6 +122,12 @@ void saveConfig(bool wifiOnly) {
     reply(400, "false");
     return;
   }
+  if (web.arg("openWifi") == "1") {
+    c.pass[0] = 0;
+  } else if (strcmp(c.ssid, cfg.ssid) && !web.arg("pass").length()) {
+    reply(400, "false");
+    return;
+  }
   if (!wifiOnly && (
       !field("server", c.server, sizeof c.server) || strpbrk(c.server, "/:") ||
       !field("call", c.call, sizeof c.call) ||
@@ -152,17 +158,21 @@ void uploadFirmware() {
     otaOK = false;
     if (uploading)
       Update.abort();
+    updating = true;
     uploading = authorized() && !cfg.tx && u.name == "firmware" &&
                 Update.begin(UPDATE_SIZE_UNKNOWN);
+    updating = uploading;
   } else if (uploading) {
     if (u.status == UPLOAD_FILE_END) {
       otaOK = Update.end(true);
       uploading = false;
+      updating = false;
     } else if (u.status == UPLOAD_FILE_ABORTED ||
                (u.status == UPLOAD_FILE_WRITE &&
                 Update.write(u.buf, u.currentSize) != u.currentSize)) {
       Update.abort();
       uploading = false;
+      updating = false;
       otaOK = false;
     }
   }
@@ -206,7 +216,7 @@ void serve(void *) {
                        quoteJson(cfg.server) + ",\"power\":" + cfg.power +
                        ",\"offset\":" + cfg.offset + ",\"tx\":" + int(cfg.tx) +
                        ",\"invert\":" + int(cfg.invert) +
-                       ",\"ric\":" + cfg.ric + ",\"ap\":" + int(setupAP) + "}");
+                       ",\"ric\":" + cfg.ric + ",\"ap\":" + int(apVisible()) + "}");
         return;
       }
     } else if (web.method() == HTTP_POST && authorized()) {

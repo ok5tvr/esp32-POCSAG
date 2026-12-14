@@ -9,6 +9,21 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  WifiPlan plan;
+  assert(plan.step(15000, false, false, false, false) == WifiStep::Disconnect);
+  assert(plan.step(15749, false, false, false, false) == WifiStep::Wait);
+  assert(plan.step(15750, false, false, false, false) == WifiStep::Begin);
+  assert(plan.step(60000, false, false, false, false) == WifiStep::StartAP);
+  assert(plan.step(60001, false, false, true, true) == WifiStep::Wait);
+  assert(plan.step(61000, true, true, true, true) == WifiStep::Wait);
+  assert(plan.step(62000, true, true, true, false) == WifiStep::StopAP);
+  assert(plan.step(63000, false, false, false, false) == WifiStep::Wait);
+  assert(plan.step(122000, false, false, false, false) == WifiStep::StartAP);
+  WifiPlan dhcp;
+  assert(dhcp.step(17000, false, true, false, false) == WifiStep::Wait);
+  assert(dhcp.step(45000, false, true, false, false) == WifiStep::Disconnect);
+  assert(dhcp.step(45100, true, true, false, false) == WifiStep::Wait);
+  assert(!dhcp.pending);
   assert(!retryWifi(14999, 0, false) && retryWifi(15000, 0, false));
   assert(!retryWifi(44999, 0, true) && retryWifi(45000, 0, true));
   assert(retryWifi(14999, UINT32_MAX, false));

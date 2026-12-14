@@ -20,3 +20,35 @@ inline const char *wifiHint(unsigned reason) {
 inline bool retryWifi(uint32_t now, uint32_t since, bool associated) {
   return uint32_t(now - since) >= (associated ? 45000u : 15000u);
 }
+
+enum class WifiStep { Wait, Disconnect, Begin, StartAP, StopAP };
+struct WifiPlan {
+  uint32_t offlineAt = 0, attemptAt = 0, apAttemptAt = 0;
+  bool pending = false, triedAP = false;
+
+  WifiStep step(uint32_t now, bool connected, bool linked, bool ap, bool client) {
+    if (connected) {
+      offlineAt = attemptAt = now;
+      pending = triedAP = false;
+      return ap && !client ? WifiStep::StopAP : WifiStep::Wait;
+    }
+    if (!ap && now - offlineAt >= 60000 &&
+        (!triedAP || now - apAttemptAt >= 10000)) {
+      triedAP = true;
+      apAttemptAt = now;
+      return WifiStep::StartAP;
+    }
+    // A scan can change the shared radio channel during setup.
+    if (client) return WifiStep::Wait;
+    if (pending) {
+      if (now - attemptAt < 750) return WifiStep::Wait;
+      pending = false;
+      attemptAt = now;
+      return WifiStep::Begin;
+    }
+    if (!retryWifi(now, attemptAt, linked)) return WifiStep::Wait;
+    pending = true;
+    attemptAt = now;
+    return WifiStep::Disconnect;
+  }
+};

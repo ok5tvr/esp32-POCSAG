@@ -14,9 +14,10 @@ struct Config {
   unsigned ric = 0;
 } cfg;
 Preferences prefs;
-bool setupAP;
+std::atomic<bool> setupAP(false), rescueAP(false), updating(false);
+bool apVisible() { return setupAP || rescueAP; }
 String apName, token;
-RTC_NOINIT_ATTR uint32_t recovery;
+
 #include "wifi_status.h"
 std::atomic<unsigned> wifiReason(0);
 std::atomic<bool> associated(false);
@@ -39,8 +40,7 @@ void loadConfig() {
     password.toCharArray(cfg.admin, sizeof cfg.admin);
   }
   token = randomKey();
-  setupAP = recovery == 0x42dacafe || !cfg.ssid[0];
-  recovery = 0;
+  setupAP = !cfg.ssid[0];
   apName = "DAPNET-" + String(uint32_t(ESP.getEfuseMac() >> 24), HEX);
 }
 struct Snapshot {

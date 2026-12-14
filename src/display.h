@@ -22,7 +22,7 @@ void readButton(void *) {
       Guard guard;
       state = snap;
     }
-    bool lit = ledLevel(now, sending.load(), state.radio, setupAP,
+    bool lit = ledLevel(now, sending.load(), state.radio, apVisible(),
                         state.mask && state.ntp && state.tcp);
     digitalWrite(LED_BUILTIN, lit != bool(DAPNET_LED_ACTIVE_LOW));
     delay(20);
@@ -41,9 +41,10 @@ void wakeOLED(bool password = false) {
     screen.ssd1306_command(0x58);
   }
 }
+void enterSetup();
 void displayTick() {
   uint32_t now = millis();
-  String ip = setupAP                         ? WiFi.softAPIP().toString()
+  String ip = apVisible()                         ? WiFi.softAPIP().toString()
               : WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString()
                                               : "";
   if (ip != lastIP) {
@@ -58,8 +59,8 @@ void displayTick() {
   }
   unsigned action = buttonAction.exchange(0);
   if (action == 3 && !restartPending) {
-    recovery = 0x42dacafe;
-    ESP.restart();
+    enterSetup();
+    return;
   }
   if (action)
     wakeOLED(action == 2);
@@ -88,10 +89,10 @@ void displayTick() {
     screen.setCursor(x, y + 10 * i);
     screen.print(value.substring(0, 20));
   };
-  if (setupAP || showPassword) {
-    row(0, setupAP ? apName : "DAPNET / admin");
+  if (apVisible() || showPassword) {
+    row(0, apVisible() ? apName : "DAPNET / admin");
     row(1, ip);
-    row(2, setupAP ? "WiFi + admin key" : "Admin password");
+    row(2, apVisible() ? "WiFi + admin key" : "Admin password");
     for (int i = 0; i < 3; i++)
       row(3 + i, String(cfg.admin).substring(16 * i, 16 * i + 16));
   } else if (!ip.length()) {

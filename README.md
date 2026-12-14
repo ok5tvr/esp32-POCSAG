@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.2.2
+## První spuštění • v0.2.3
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -31,7 +31,7 @@ DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nasta
 |---|---|
 | Krátký | Probudí displej s IP adresou, značkou, režimem, stavem spojení, NTP, rádia, fronty a počítadly RX/TX |
 | 2 až méně než 6 sekund | Zobrazí heslo uživatele admin |
-| 6 sekund nebo déle | Jednorázový restart do konfiguračního hotspotu bez smazání uložených údajů |
+| 6 sekund nebo déle | Přímé zapnutí konfiguračního hotspotu bez smazání uložených údajů |
 
 Nedrž BOOT při zapínání desky. Pokud na tvé revizi tlačítko chybí, lze připojit momentové tlačítko mezi GPIO0 a GND. K prvnímu přihlášení je potřeba funkční OLED.
 
@@ -77,3 +77,19 @@ Po krátkém stisku BOOT ukáže OLED při potížích název sítě (prvních 2
 - **Waiting DHCP** — zařízení se připojilo k přístupovému bodu a čeká na přidělení IP adresy. Ověř DHCP na routeru.
 
 Pokus se opakuje po 15 sekundách, při čekání na DHCP po 45 sekundách od zahájení pokusu. Pro opravu podrž BOOT za provozu alespoň 6 sekund a uvolni. Připoj se k hotspotu podle OLED, otevři http://192.168.4.1 a použij volbu **Uložit jen Wi-Fi a restartovat**. Ostatní uložené hodnoty včetně režimu TX zůstanou beze změny. Prázdné pole hesla zachová staré heslo, při opravě ho proto zadej znovu.
+
+### Obnova od verze 0.2.3
+
+Po 60 sekundách bez IP se zapne chráněná síť DAPNET-… s heslem na OLED. Automatické pokusy o připojení pokračují, ale po dobu připojení klienta k hotspotu se nové pokusy odloží. Po návratu domácí sítě a odpojení klientů se záchranný hotspot vypne. Pro novou síť zadej heslo nebo výslovně vyber otevřenou síť.
+
+**RESET/EN** restartuje procesor, zachová nastavení. **BOOT** podrž za provozu alespoň 6 s a pusť. Zapne se samostatný hotspot bez restartu a bez mazání. Zpět se vrátíš uložením nebo restartem.
+
+Přes datový USB kabel otevři sériový terminál na 115200 Bd. Pošli jeden příkaz zakončený Enter (CR nebo LF).
+
+| Příkaz | Účinek |
+|---|---|
+| `AP` | Zapne konfigurační hotspot, zastaví DAPNET do restartu. |
+| `RESTART` | Restart bez mazání nastavení. |
+| `WIFI RESET` | Vymaže jen SSID a heslo domácí sítě v konfiguraci projektu, uloží ji a restartuje do hotspotu. Účet DAPNET, režim TX a heslo administrátora zůstávají. |
+
+Po resetu mají prázdné údaje Wi-Fi v NVS přednost před hlavičkou. Připoj se k hotspotu a nastav domácí síť přes web. Při aktivním OTA se příkazy ignorují.

@@ -106,7 +106,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.2.2 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.2.3 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -162,7 +162,58 @@ void dispatch() {
   count--;
 }
 #include "display.h"
-uint32_t wifiSince;
+WifiPlan wifiPlan;
+bool apReady = false;
+uint32_t apRetryAt;
+bool startAP(bool rescue) {
+  apRetryAt = millis();
+  apReady = WiFi.mode(rescue ? WIFI_AP_STA : WIFI_AP) &&
+            WiFi.softAP(apName.c_str(), cfg.admin);
+  rescueAP = rescue && apReady;
+  if (apReady) {
+    Serial.printf("Setup AP %s: %s\n", apName.c_str(),
+                  WiFi.softAPIP().toString().c_str());
+    note("Setup AP");
+    wakeOLED();
+  } else {
+    Serial.println("Setup AP failed");
+  }
+  return apReady;
+}
+// Run on the loop task, outside a blocking RF send. No RTC flag or reset needed.
+void enterSetup() {
+  if (restartPending || updating) return;
+  configured = false;
+  if (online) disconnectNode();
+  setupAP = true;
+  if (WiFi.getMode() & WIFI_STA) WiFi.disconnect(false, false);
+  startAP(false);
+}
+void usbCommands() {
+  static char cmd[32];
+  static unsigned used = 0;
+  for (int i = 0; i < 64 && Serial.available(); ++i) {
+    int c = Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (used < sizeof cmd && used && !restartPending && !updating) {
+        cmd[used] = 0;
+        if (!strcmp(cmd, "AP")) enterSetup();
+        if (!strcmp(cmd, "RESTART")) ESP.restart();
+        if (!strcmp(cmd, "WIFI RESET")) {
+          Config clean = cfg;
+          memset(clean.ssid, 0, sizeof clean.ssid);
+          memset(clean.pass, 0, sizeof clean.pass);
+          if (prefs.putBytes("v2", &clean, sizeof clean) == sizeof clean) {
+            Serial.println("WiFi cleared. Restarting into setup.");
+            Serial.flush();
+            ESP.restart();
+          } else Serial.println("WiFi reset failed: NVS write");
+        }
+      }
+      used = 0;
+    } else if (used < sizeof cmd) cmd[used++] = char(c);
+  }
+}
 void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
     associated = true;
@@ -179,24 +230,45 @@ void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   }
 }
 void startWifi() {
-  wifiSince = millis();
+  wifiPlan.attemptAt = millis();
   Serial.printf("WiFi: connecting via %s, SSID: %s\n",
                 fromNvs ? "NVS" : "config", cfg.ssid);
   WiFi.begin(cfg.ssid, cfg.pass);
 }
 void wifiTick() {
-  if (setupAP) return;
-  if (WiFi.status() == WL_CONNECTED) {
-    wifiSince = millis();
-    wifiReason = 0;
-  } else if (retryWifi(millis(), wifiSince, associated.load())) {
+  if (updating) return;
+  if (setupAP) {
+    if (!apReady && millis() - apRetryAt >= 10000) startAP(false);
+    return;
+  }
+  bool connected = WiFi.status() == WL_CONNECTED && uint32_t(WiFi.localIP()) != 0;
+  if (connected) wifiReason = 0;
+  switch (wifiPlan.step(millis(), connected, associated.load(), rescueAP.load(),
+                        rescueAP && WiFi.softAPgetStationNum() > 0)) {
+  case WifiStep::StartAP:
+    startAP(true);
+    break;
+  case WifiStep::StopAP:
+    if (WiFi.softAPdisconnect(true)) {
+      rescueAP = false;
+      apReady = false;
+      wakeOLED();
+    }
+    break;
+  case WifiStep::Disconnect:
     if (associated) Serial.println("DHCP timeout");
     WiFi.disconnect(false, false);
+    associated = false;
+    break;
+  case WifiStep::Begin:
     startWifi();
+    break;
+  default: break;
   }
 }
 void setup() {
   Serial.begin(115200);
+  Serial.println("DAPNET v0.2.3 | USB: AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   testQueue = xQueueCreate(1, sizeof(Page));
@@ -209,11 +281,10 @@ void setup() {
   radioOK = rf::init();
   configured = !setupAP && *cfg.server && *cfg.call && *cfg.key;
   if (setupAP) {
-    WiFi.mode(WIFI_AP);
-    WiFi.softAP(apName.c_str(), cfg.admin);
-    note("Setup AP");
+    startAP(false);
   } else {
     WiFi.mode(WIFI_STA);
+    wifiPlan.offlineAt = millis();
     WiFi.onEvent(wifiEvent);
     WiFi.setAutoReconnect(false);
     startWifi();
@@ -234,6 +305,7 @@ void loop() {
     delay(10);
     return;
   }
+  usbCommands();
   wifiTick();
   if (!setupAP && WiFi.status() == WL_CONNECTED && !mdns) {
     mdns = MDNS.begin("dapnet");
