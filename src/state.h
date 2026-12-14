@@ -1,5 +1,7 @@
 #pragma once
 #include "pager.h"
+#include "frequency.h"
+#include <stddef.h>
 #include "filters.h"
 #include <ESPmDNS.h>
 #include <Preferences.h>
@@ -13,6 +15,7 @@ struct Config {
   int power = POWER_DBM, offset = OFFSET_HZ;
   bool invert = INVERT_BITS, tx = ENABLE_TX;
   unsigned ric = 0;
+  uint32_t channelHz = defaultChannelHz;
 } cfg;
 Preferences prefs;
 TxFilters filters{};
@@ -44,8 +47,12 @@ void loadConfig() {
       Serial.println("Invalid TX filter storage, TX blocked");
     }
   }
-  if (prefs.isKey("v2") && prefs.getBytesLength("v2") == sizeof cfg)
-    fromNvs = prefs.getBytes("v2", &cfg, sizeof cfg) == sizeof cfg;
+  if (prefs.isKey("v2")) {
+    // Older blobs end after ric. Leave the new field at its default.
+    const size_t size = prefs.getBytesLength("v2");
+    if (size == offsetof(Config, channelHz) || size == sizeof cfg)
+      fromNvs = prefs.getBytes("v2", &cfg, size) == size;
+  }
   if (!cfg.admin[0]) {
     String password = prefs.getString("admin", "");
     if (password.isEmpty()) {

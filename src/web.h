@@ -166,6 +166,10 @@ void saveConfig(bool wifiOnly) {
     return;
   }
   if (!wifiOnly) {
+    if (!parseChannel(web.arg("frequency").c_str(), c.offset, c.channelHz)) {
+      reply(400, quoteJson("430 <= MHz < 440"));
+      return;
+    }
     c.ric = ric;
     c.tx = web.arg("tx") == "1";
     c.invert = web.arg("invert") == "1";
@@ -248,6 +252,7 @@ void serve(void *) {
                        ",\"ssid\":" + quoteJson(cfg.ssid) +
                        ",\"call\":" + quoteJson(cfg.call) + ",\"server\":" +
                        quoteJson(cfg.server) + ",\"power\":" + cfg.power +
+                       ",\"channelHz\":" + cfg.channelHz +
                        ",\"offset\":" + cfg.offset + ",\"tx\":" + int(cfg.tx) +
                        ",\"invert\":" + int(cfg.invert) +
                        ",\"ric\":" + cfg.ric + ",\"ap\":" + int(apVisible()) + "}");

@@ -31,7 +31,8 @@ bool init() {
   wr(3, 0x2b); // 32 MHz / 26667
   wr(4, 0);
   wr(5, 74); // +/-4517 Hz
-  uint32_t f = ((439987500LL + cfg.offset) * 524288 + 16000000) / 32000000;
+  if (!validChannel(cfg.channelHz, cfg.offset)) return false;
+  uint32_t f = frfWord(cfg.channelHz, cfg.offset);
   wr(6, f >> 16);
   wr(7, f >> 8);
   wr(8, f);

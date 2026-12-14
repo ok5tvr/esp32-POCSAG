@@ -114,7 +114,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.3.0 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.3.1 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -287,7 +287,7 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.3.0 | USB: SHOW / AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.3.1 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   testQueue = xQueueCreate(1, sizeof(Page));

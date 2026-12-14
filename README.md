@@ -1,6 +1,6 @@
 # ESP32 DAPNET Transmitter • OK5TVR
 
-Samostatný vysílač pro DAPNET. ESP32 přijímá zprávy přes Wi-Fi z uzlu DAPNET (TCP 43434), kóduje POCSAG 1200 bit/s a řídí SX1278 v režimu FSK na 439,9875 MHz. Nahrazuje funkci POCSAG v Pi-Star/MMDVM. DMR ani další digitální režimy nepodporuje.
+Samostatný vysílač pro DAPNET. ESP32 přijímá zprávy přes Wi-Fi z uzlu DAPNET (TCP 43434), kóduje POCSAG 1200 bit/s a řídí SX1278 v režimu FSK s výchozím kmitočtem 439,9875 MHz. Nahrazuje funkci POCSAG v Pi-Star/MMDVM. DMR ani další digitální režimy nepodporuje.
 
 **Experimentální firmware.** Před provozem ověř frekvenci, zdvih, polaritu a příjem na pageru. Výchozí režim MON nevysílá.
 
@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.3.0
+## První spuštění • v0.3.1
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -106,3 +106,7 @@ V Nastavení otevři Filtry vysílání (TX). Použij **Uložit jen filtry a res
 Vzor porovnává celou zprávu včetně mezer a rozlišuje velikost písmen. Pro hledání uvnitř použij `.*TEST.*`. Prázdné řádky a řádky začínající # jsou vynechány. Každé pole má limit 512 bajtů. Podporována je podmnožina regulárních výrazů pro ASCII s tečkou, třídami `[0-9]`, `[^A-Z]`, skupinami, alternativami, `*`, `+`, `?`, kotvami na okrajích a zpětným lomítkem pro speciální znaky. Použij nejvýše 8 úrovní skupin a 192 stavů na výraz. Zápisy jako `\d`, `{2,4}` nebo lookahead nejsou podporovány. Neplatné filtry se neuloží.
 
 V TX se zprávy kontrolují před vložením do fronty. Filtrované síťové zprávy se počítají zvlášť a v historii nesou důvod RIC, BLOCK nebo ALLOW. Test ze Servisu respektuje stejné filtry. Režim MON dál zobrazuje všechny přijaté platné zprávy.
+
+## Změna kmitočtu
+
+V Nastavení zadej **Kmitočet POCSAG (MHz)**, například `439,9875` nebo `439.9875`. Korekce v Hz se přičítá samostatně. Pole ukazuje výslednou požadovanou hodnotu před zaokrouhlením na krok syntetizátoru. Firmware přijímá kmitočty od 430 MHz do méně než 440 MHz včetně kontroly korekce. Použij kmitočet koordinovaný pro svůj vysílač. Klikni na **Uložit a restartovat**. Při aktualizaci ze starší verze zůstane původní kmitočet i korekce.

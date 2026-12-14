@@ -1,3 +1,5 @@
+#include <initializer_list>
+#include "../src/frequency.h"
 #include "../src/filters.h"
 #include "../src/oled_timer.h"
 #include "../src/wifi_status.h"
@@ -11,6 +13,16 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  uint32_t hz=0;
+  assert(parseChannel("439,9875", 0, hz) && hz == defaultChannelHz);
+  assert(frfWord(hz,0) == 7208755u);
+  assert(parseChannel("433.123456", -3000, hz) && hz == 433123456u);
+  assert(parseChannel("430", 0, hz) && hz == 430000000u);
+  for (const char *bad : {"", "429.999999", "440", "435.", "433e0", "433.0000001", "433,1.2"})
+    assert(!parseChannel(bad, 0, hz));
+  assert(!parseChannel("439.999", 1000, hz));
+  assert(!parseChannel("430", -1, hz));
+  assert(hz == 430000000u);
   assert(!oledOff(299999,0) && oledOff(300000,0));
   assert(oledOff(299999,UINT32_MAX));
   TxFilters rules{};
