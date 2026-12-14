@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.2.4
+## První spuštění • v0.2.5
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -33,7 +33,7 @@ DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nasta
 | 2 až méně než 6 sekund | Zobrazí heslo uživatele admin |
 | 6 sekund nebo déle | Přímé zapnutí konfiguračního hotspotu bez smazání uložených údajů |
 
-Nedrž BOOT při zapínání desky. Pokud na tvé revizi tlačítko chybí, lze připojit momentové tlačítko mezi GPIO0 a GND. K prvnímu přihlášení je potřeba funkční OLED.
+Nedrž BOOT při zapínání desky. Pokud na tvé revizi tlačítko chybí, lze připojit momentové tlačítko mezi GPIO0 a GND. Bez OLED použij příkaz `SHOW` přes USB. RESET/EN vždy restartuje desku.
 
 Obraz se posouvá o několik pixelů, po 15 sekundách klesne kontrast a po 60 sekundách se panel vypne. Provoz rádia pokračuje. Displej lze probudit i ze stránky Servis. Běžné zprávy jej nerozsvěcují.
 
@@ -42,7 +42,7 @@ Obraz se posouvá o několik pixelů, po 15 sekundách klesne kontrast a po 60 s
 - Přehled se aktualizuje přibližně po 1,2 s. Krátký TX může mezi aktualizacemi uniknout, výsledek najdeš v historii. Zelená označuje přidělené sloty, oranžový rámeček aktuální slot při platném NTP.
 - Historie obsahuje až 100 zpráv v RAM. Text se načítá na vyžádání. Servis ukazuje 24 posledních událostí. Restart historii vymaže.
 - Webová nastavení v NVS mají přednost před volitelným `src/dapnet_config.h` podle `src/config.example.h`. Prázdné pole hesla Wi-Fi nebo AuthKey ponechá uloženou hodnotu. Pokud už je Wi-Fi nastavena v hlavičce, zařízení může rovnou přejít do domácí sítě.
-- Web používá HTTP Basic bez TLS. Používej pouze důvěryhodnou místní síť, nevystavuj port 80 internetu. Přístup k tlačítku a OLED umožňuje zjistit heslo. Binární soubory s vloženými klíči nesdílej.
+- Web používá HTTP Basic bez TLS. Používej pouze důvěryhodnou místní síť, nevystavuj port 80 internetu. Přístup k USB nebo k tlačítku a OLED umožňuje zjistit heslo. Binární soubory s vloženými klíči nesdílej.
 - Pro OTA vypni vysílání, ulož a po restartu v Servisu nahraj důvěryhodný soubor `.pio/build/ttgo/firmware.bin` pro stejnou desku. Nepřerušuj napájení. Poté znovu ověř nastavení a povol TX.
 
 ## Omezení a testy
@@ -69,7 +69,7 @@ Výchozí polarita je aktivní HIGH. Pokud LED na tvé revizi svítí obráceně
 
 ## Wi-Fi bez IP adresy
 
-Po krátkém stisku BOOT ukáže OLED při potížích název sítě (prvních 20 znaků), zdroj konfigurace a poslední chybu. Sériový monitor 115200 Bd uvádí i celý název sítě. Heslo se nevypisuje.
+Po krátkém stisku BOOT ukáže OLED při potížích název sítě (prvních 20 znaků), zdroj konfigurace a poslední chybu. Sériový monitor 115200 Bd uvádí i celý název sítě. Heslo domácí Wi-Fi se nevypisuje.
 
 - **WiFi / NVS** znamená uložené nastavení z webu. Přepsání hlavičky v projektu ho nezmění.
 - **SSID not found (201)** — ověř přesný název, dosah a dostupnost 2,4GHz sítě.
@@ -88,7 +88,7 @@ Přes datový USB kabel otevři sériový terminál na 115200 Bd. Pošli jeden p
 
 | Příkaz | Účinek |
 |---|---|
-| `SHOW` (0.2.4+) | Zobrazí na OLED heslo pro admin bez odpojení Wi-Fi. Heslo se neposílá do sériového logu. |
+| `SHOW` (0.2.4+) | Zobrazí heslo správce na OLED. Od 0.2.5 jej jednorázově vypíše také přes USB spolu s dostupnými adresami. Výpis nesdílej. Wi-Fi zůstává připojená. |
 | `AP` | Zapne konfigurační hotspot, zastaví DAPNET do restartu. |
 | `RESTART` | Restart bez mazání nastavení. |
 | `WIFI RESET` | Vymaže jen SSID a heslo domácí sítě v konfiguraci projektu, uloží ji a restartuje do hotspotu. Účet DAPNET, režim TX a heslo administrátora zůstávají. |

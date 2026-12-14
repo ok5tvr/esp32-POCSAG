@@ -106,7 +106,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.2.4 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.2.5 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -199,7 +199,14 @@ void usbCommands() {
         cmd[used] = 0;
         if (!strcmp(cmd, "SHOW")) {
           wakeOLED(true);
-          Serial.println(oled ? "Check OLED for admin password" : "OLED missing on I2C");
+          // Local USB request only. Never log the DAPNET or home Wi-Fi key.
+          Serial.printf("Web user: admin\r\nAdmin / setup AP password: %s\r\n",
+                        cfg.admin);
+          if (apVisible())
+            Serial.printf("Setup AP: %s  http://%s/\r\n", apName.c_str(),
+                          WiFi.softAPIP().toString().c_str());
+          if (WiFi.status() == WL_CONNECTED)
+            Serial.printf("LAN: http://%s/\r\n", WiFi.localIP().toString().c_str());
         }
         if (!strcmp(cmd, "AP")) enterSetup();
         if (!strcmp(cmd, "RESTART")) ESP.restart();
@@ -272,7 +279,7 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.2.4 | USB: SHOW / AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.2.5 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   testQueue = xQueueCreate(1, sizeof(Page));
