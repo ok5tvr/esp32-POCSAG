@@ -1,0 +1,97 @@
+#pragma once
+uint32_t awakeAt, lastDraw;
+std::atomic<unsigned> buttonAction(0);
+// Sample independently of blocking DAPNET connections and FIFO writes.
+void readButton(void *) {
+  uint32_t start = 0;
+  bool held = false;
+  for (;;) {
+    bool down = digitalRead(0) == LOW;
+    uint32_t now = millis();
+    if (down && !held)
+      start = now;
+    if (held && !down && now - start >= 40)
+      buttonAction = now - start >= 6000 ? 3 : now - start >= 2000 ? 2 : 1;
+    held = down;
+    delay(20);
+  }
+}
+bool sleeping = false, dimmed = false, showPassword = false;
+String lastIP;
+void wakeOLED(bool password = false) {
+  awakeAt = millis();
+  lastDraw = awakeAt - 1000;
+  showPassword = password;
+  sleeping = dimmed = false;
+  if (oled) {
+    screen.ssd1306_command(SSD1306_DISPLAYON);
+    screen.ssd1306_command(SSD1306_SETCONTRAST);
+    screen.ssd1306_command(0x58);
+  }
+}
+void displayTick() {
+  uint32_t now = millis();
+  String ip = setupAP                         ? WiFi.softAPIP().toString()
+              : WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString()
+                                              : "";
+  if (ip != lastIP) {
+    lastIP = ip;
+    Serial.printf("IP %s\n", ip.c_str());
+    note(ip.length() ? "IP acquired" : "WiFi disconnected");
+    static bool seen = false;
+    if (ip.length() && !seen) {
+      seen = true;
+      wakeOLED();
+    }
+  }
+  unsigned action = buttonAction.exchange(0);
+  if (action == 3 && !restartPending) {
+    recovery = 0x42dacafe;
+    ESP.restart();
+  }
+  if (action)
+    wakeOLED(action == 2);
+  if (wakeRequested.exchange(false))
+    wakeOLED();
+  if (!oled || sleeping)
+    return;
+  uint32_t age = now - awakeAt;
+  if (age >= 60000) {
+    screen.ssd1306_command(SSD1306_DISPLAYOFF);
+    sleeping = true;
+    return;
+  }
+  if (age >= 15000 && !dimmed) {
+    screen.dim(true);
+    dimmed = true;
+  }
+  if (now - lastDraw < 1000)
+    return;
+  lastDraw = now;
+  screen.clearDisplay();
+  screen.setTextWrap(false);
+  screen.setTextColor(SSD1306_WHITE);
+  int x = 1 + (now / 5000) % 6, y = 1 + (now / 7000) % 5;
+  auto row = [&](int i, String value) {
+    screen.setCursor(x, y + 10 * i);
+    screen.print(value.substring(0, 20));
+  };
+  if (setupAP || showPassword) {
+    row(0, setupAP ? apName : "DAPNET / admin");
+    row(1, ip);
+    row(2, setupAP ? "WiFi + admin key" : "Admin password");
+    for (int i = 0; i < 3; i++)
+      row(3 + i, String(cfg.admin).substring(16 * i, 16 * i + 16));
+  } else {
+    row(0, String(cfg.call) + " " + (cfg.tx ? "TX" : "MON"));
+    row(1, ip.length() ? "IP " + ip : "WiFi ...");
+    row(2, String(slots    ? "ONLINE"
+                  : online ? "LOGIN"
+                           : "OFFLINE") +
+               (validTime() ? " NTP OK" : " NTP WAIT"));
+    row(3, String(radioOK ? "RF OK" : "RF ERR") + "  Q " + count);
+    row(4, String("RX ") + received + " TX " + transmitted);
+    row(5, !digitalRead(0) ? "2s key / 6s AP" : "dapnet.local");
+  }
+  screen.display();
+}

@@ -1,0 +1,89 @@
+#pragma once
+#include "pager.h"
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <Update.h>
+#include <WebServer.h>
+#include <atomic>
+
+struct Config {
+  char ssid[33] = WIFI_NAME, pass[65] = WIFI_PASS, server[81] = SERVER_NAME,
+       call[17] = TX_CALL, key[81] = AUTH_KEY, admin[49] = {};
+  int power = POWER_DBM, offset = OFFSET_HZ;
+  bool invert = INVERT_BITS, tx = ENABLE_TX;
+  unsigned ric = 0;
+} cfg;
+Preferences prefs;
+bool setupAP;
+String apName, token;
+RTC_DATA_ATTR uint32_t recovery;
+String randomKey() {
+  char key[17];
+  snprintf(key, sizeof key, "%08X%08X", esp_random(), esp_random());
+  return String(key);
+}
+void loadConfig() {
+  prefs.begin("dapnet", false);
+  if (prefs.getBytesLength("v2") == sizeof cfg)
+    prefs.getBytes("v2", &cfg, sizeof cfg);
+  if (!cfg.admin[0]) {
+    String password = prefs.getString("admin", "");
+    if (password.isEmpty()) {
+      password = randomKey();
+      prefs.putString("admin", password);
+    }
+    password.toCharArray(cfg.admin, sizeof cfg.admin);
+  }
+  token = randomKey();
+  setupAP = recovery == 0x42dacafe || !cfg.ssid[0];
+  recovery = 0;
+  apName = "DAPNET-" + String(uint32_t(ESP.getEfuseMac() >> 24), HEX);
+}
+struct Snapshot {
+  unsigned rx, tx, drop, err, q, mask;
+  bool radio, tcp, ntp;
+};
+struct Entry {
+  unsigned id, ric, fn, len;
+  uint32_t when;
+  const char *status;
+  char msg[241];
+};
+struct Event {
+  unsigned at;
+  const char *what;
+};
+Snapshot snap{};
+Entry historyBuf[100]{};
+Event events[24]{};
+unsigned lastId, eventId;
+SemaphoreHandle_t lockState;
+struct Guard {
+  Guard() { xSemaphoreTake(lockState, portMAX_DELAY); }
+  ~Guard() { xSemaphoreGive(lockState); }
+};
+void note(const char *what) {
+  Guard guard;
+  events[eventId++ % 24] = {millis() / 1000, what};
+}
+void recordPage(Page &p, const char *status, bool timed) {
+  Guard guard;
+  p.id = ++lastId;
+  auto &e = historyBuf[p.id % 100];
+  e = {p.id,
+       p.ric,
+       p.fn,
+       unsigned(strlen(p.msg)),
+       timed ? uint32_t(time(nullptr)) : 0,
+       status,
+       {}};
+  strcpy(e.msg, p.msg);
+}
+void markPage(const Page &p, const char *status) {
+  Guard guard;
+  auto &e = historyBuf[p.id % 100];
+  if (e.id == p.id)
+    e.status = status;
+}
+std::atomic<bool> sending(false), wakeRequested(false), restartPending(false);
+QueueHandle_t testQueue;

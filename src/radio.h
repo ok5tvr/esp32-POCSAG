@@ -1,5 +1,5 @@
 #pragma once
-#include "pager.h"
+#include "state.h"
 #include <SPI.h>
 namespace rf {
 constexpr int cs = 18, rst = 23;
@@ -31,11 +31,11 @@ bool init() {
   wr(3, 0x2b); // 32 MHz / 26667
   wr(4, 0);
   wr(5, 74); // +/-4517 Hz
-  uint32_t f = ((439987500LL + OFFSET_HZ) * 524288 + 16000000) / 32000000;
+  uint32_t f = ((439987500LL + cfg.offset) * 524288 + 16000000) / 32000000;
   wr(6, f >> 16);
   wr(7, f >> 8);
   wr(8, f);
-  wr(9, 0x80 | (POWER_DBM - 2)); // PA_BOOST
+  wr(9, 0x80 | (cfg.power - 2)); // PA_BOOST
   wr(0x25, 0);
   wr(0x26, 0);
   wr(0x27, 0); // preamble and sync supplied in payload
@@ -49,7 +49,7 @@ bool send(const Frame &f) {
   unsigned sent = 0;
   auto fill = [&](unsigned count) {
     while (count-- && sent < f.n)
-      wr(0, f.bytes[sent++] ^ (INVERT_BITS ? 255 : 0));
+      wr(0, f.bytes[sent++] ^ (cfg.invert ? 255 : 0));
   };
   fill(48);
   uint32_t start = millis();

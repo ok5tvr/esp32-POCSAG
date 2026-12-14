@@ -16,15 +16,34 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## Zprovoznění ve VS Code
+## První spuštění • v0.2.0
 
-1. Nainstaluj rozšíření PlatformIO IDE. Otevři kořen klonovaného projektu.
-2. Zkopíruj `src/config.example.h` do `src/dapnet_config.h`. V PowerShellu použij `Copy-Item src/config.example.h src/dapnet_config.h`.
-3. Vyplň WIFI_NAME a WIFI_PASS pro 2,4 GHz, SERVER_NAME jako adresu uzlu ze stávající konfigurace DAPNET Gateway bez portu, TX_CALL a AUTH_KEY z registrace vysílače. Nepoužívej heslo webového účtu. Konfigurace je ignorována Gitem. Nesdílej ani sestavenou binárku s klíčem. Protokol přenáší údaje nešifrovaně.
-4. V Pi-Star vypni POCSAG a odpoj původní DAPNET Gateway před přihlášením stejnou značkou. Ostatní režimy mohou zůstat aktivní. I MON potvrzuje zprávy serveru a zahazuje je.
-5. Připoj anténu nebo vhodnou umělou zátěž. V terminálu PlatformIO spusť `pio run -e ttgo -t upload` a poté `pio device monitor -b 115200`.
-6. Počkej na ONLINE, NTP:OK a RF:OK. Sloty dodává server. Pro 048C je hexadecimální maska 1111. Ověř růst RX. Při CONFIG chybí údaje, při LOGIN se čeká na přidělení slotů.
-7. Pro vysílání změň ENABLE_TX na true a znovu nahraj firmware. Pošli krátkou testovací zprávu na svůj RIC do skupiny zahrnující vysílač. TX počítá dokončené rámce rádia, doručení ověř na pageru. OFFSET_HZ uprav podle měření, INVERT_BITS určuje polaritu FSK.
+1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
+2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
+3. Bez konfigurace ESP32 vytvoří síť **DAPNET-…**. OLED ukáže SSID, adresu a náhodné heslo pro připojení. Zůstaň připojen i bez internetu. Otevři [http://192.168.4.1](http://192.168.4.1). Přihlas se jako **admin** stejným heslem. V tomto režimu je DAPNET odpojený.
+4. V Nastavení zadej domácí Wi-Fi 2,4 GHz, adresu uzlu ze svého Pi-Star bez portu, značku a AuthKey vysílače. Vlastní RIC pageru zadávej desítkově, 0 zakáže test. Pro první kontrolu ponech vysílání vypnuté. Uložení vyvolá restart.
+5. Připoj se zpět k domácí síti. Otevři [http://dapnet.local](http://dapnet.local) nebo IP ze druhého řádku OLED. Při problémech s mDNS použij IP. Sériový monitor má rychlost 115200 Bd.
+6. Zkontroluj ONLINE, NTP OK, SX1278 OK a přidělené sloty. V Nastavení povol vysílání, ulož a po restartu použij Servis → Test na vlastní RIC. Zpráva prochází běžnou frontou a vysílá se jen v přiděleném slotu. TX značí dokončení rámce rádiem, doručení ověř na pageru.
+
+## OLED a BOOT (GPIO0)
+
+| Stisk za provozu, potom uvolnit | Funkce |
+|---|---|
+| Krátký | Probudí displej s IP adresou, značkou, režimem, stavem spojení, NTP, rádia, fronty a počítadly RX/TX |
+| 2 až méně než 6 sekund | Zobrazí heslo uživatele admin |
+| 6 sekund nebo déle | Jednorázový restart do konfiguračního hotspotu bez smazání uložených údajů |
+
+Nedrž BOOT při zapínání desky. Pokud na tvé revizi tlačítko chybí, lze připojit momentové tlačítko mezi GPIO0 a GND. K prvnímu přihlášení je potřeba funkční OLED.
+
+Obraz se posouvá o několik pixelů, po 15 sekundách klesne kontrast a po 60 sekundách se panel vypne. Provoz rádia pokračuje. Displej lze probudit i ze stránky Servis. Běžné zprávy jej nerozsvěcují.
+
+## Správa a soukromí
+
+- Přehled se aktualizuje přibližně po 1,2 s. Krátký TX může mezi aktualizacemi uniknout, výsledek najdeš v historii. Zelená označuje přidělené sloty, oranžový rámeček aktuální slot při platném NTP.
+- Historie obsahuje až 100 zpráv v RAM. Text se načítá na vyžádání. Servis ukazuje 24 posledních událostí. Restart historii vymaže.
+- Webová nastavení v NVS mají přednost před volitelným `src/dapnet_config.h` podle `src/config.example.h`. Prázdné pole hesla Wi-Fi nebo AuthKey ponechá uloženou hodnotu. Pokud už je Wi-Fi nastavena v hlavičce, zařízení může rovnou přejít do domácí sítě.
+- Web používá HTTP Basic bez TLS. Používej pouze důvěryhodnou místní síť, nevystavuj port 80 internetu. Přístup k tlačítku a OLED umožňuje zjistit heslo. Binární soubory s vloženými klíči nesdílej.
+- Pro OTA vypni vysílání, ulož a po restartu v Servisu nahraj důvěryhodný soubor `.pio/build/ttgo/firmware.bin` pro stejnou desku. Nepřerušuj napájení. Poté znovu ověř nastavení a povol TX.
 
 ## Omezení a testy
 

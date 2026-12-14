@@ -4,7 +4,7 @@
 #include <string.h>
 
 struct Page {
-  unsigned ric, fn;
+  unsigned ric, fn, id;
   bool numeric;
   char msg[241];
   uint32_t arrival;

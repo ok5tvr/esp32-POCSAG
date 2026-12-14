@@ -8,6 +8,8 @@
 #include "config.example.h"
 #endif
 #include "radio.h"
+#include "state.h"
+#include "web.h"
 static_assert(POWER_DBM >= 2 && POWER_DBM <= 17, "Use 2..17 dBm");
 static_assert(OFFSET_HZ >= -3000 && OFFSET_HZ <= 3000, "Check calibration");
 WiFiClient linkTcp;
@@ -31,14 +33,29 @@ void disconnectNode() {
   online = false;
   slots = 0;
   used = 0;
+  note("DAPNET disconnected");
+  for (unsigned i = 0; i < count; i++)
+    markPage(queueBuf[(head + i) % 48], "DROP");
   dropped += count;
   count = head = 0;
   retryAt = millis() + 30000;
 }
+void enqueue(Page &p) {
+  if (cfg.tx && validTime() && radioOK && count < 48 && slots) {
+    recordPage(p, "QUEUE", true);
+    p.arrival = millis();
+    queueBuf[(head + count++) % 48] = p;
+  } else {
+    recordPage(p, cfg.tx ? "DROP" : "MON", validTime());
+    if (cfg.tx)
+      dropped++;
+  }
+}
 void processLine(char *s) {
   int seq = -1;
   if (s[0] == '#') {
-    if (strlen(s) < 4 || hexDigit(s[1]) < 0 || hexDigit(s[2]) < 0 || s[3] != ' ') {
+    if (strlen(s) < 4 || hexDigit(s[1]) < 0 || hexDigit(s[2]) < 0 ||
+        s[3] != ' ') {
       disconnectNode();
       return;
     }
@@ -46,6 +63,7 @@ void processLine(char *s) {
     s += 4;
   }
   if (*s == '7') {
+    note("Login rejected");
     Serial.println("Login rejected");
     disconnectNode();
     retryAt = millis() + 300000;
@@ -55,6 +73,8 @@ void processLine(char *s) {
     linkTcp.printf("%s:0000\n", s);
   if (!strncmp(s, "4:", 2)) {
     slots = slotMask(s + 2);
+    if (slots)
+      note("Slots assigned");
     if (!slots) {
       disconnectNode();
       return;
@@ -64,11 +84,7 @@ void processLine(char *s) {
     Page p{};
     if (slots && parsePage(s, p)) {
       received++;
-      if (ENABLE_TX && validTime() && radioOK && count < 48) {
-        p.arrival = millis();
-        queueBuf[(head + count++) % 48] = p;
-      } else if (ENABLE_TX)
-        dropped++;
+      enqueue(p);
     } else
       dropped++;
   }
@@ -86,11 +102,11 @@ void network() {
         int32_t(millis() - retryAt) < 0)
       return;
     retryAt = millis() + 30000;
-    if (!linkTcp.connect(SERVER_NAME, 43434, 3000))
+    if (!linkTcp.connect(cfg.server, 43434, 3000))
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.1.0 %s %s]\n", TX_CALL, AUTH_KEY);
+    linkTcp.printf("[OK5TVR-TTGO v0.2.0 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -112,19 +128,30 @@ void network() {
   }
 }
 void dispatch() {
-  if (!ENABLE_TX || !count || !online || !radioOK || !slots)
+  if (!cfg.tx || !count || !online || !radioOK || !slots)
     return;
   Page &p = queueBuf[head];
-  if (!validTime() || millis() - p.arrival > 120000)
+  if (!validTime() || millis() - p.arrival > 120000) {
+    markPage(p, "DROP");
     dropped++;
-  else {
+  } else {
     frame.encode(p);
     timeval now;
     gettimeofday(&now, nullptr);
     if (!allowed(uint64_t(now.tv_sec) * 1000 + now.tv_usec / 1000, slots,
                  frame.n))
       return;
-    if (rf::send(frame))
+    sending = true;
+    if (restartPending) {
+      sending = false;
+      return;
+    }
+    markPage(p, "TX...");
+    bool ok = rf::send(frame);
+    sending = false;
+    markPage(p, ok ? "TX" : "ERR");
+    note(ok ? "TX complete" : "Radio error");
+    if (ok)
       transmitted++;
     else {
       errors++;
@@ -134,47 +161,73 @@ void dispatch() {
   head = (head + 1) % 48;
   count--;
 }
+#include "display.h"
 void setup() {
   Serial.begin(115200);
+  pinMode(0, INPUT_PULLUP);
+  lockState = xSemaphoreCreateMutex();
+  testQueue = xQueueCreate(1, sizeof(Page));
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  loadConfig();
   Wire.begin(21, 22);
   oled = screen.begin(SSD1306_SWITCHCAPVCC, 0x3c, false, false);
   SPI.begin(5, 19, 27, 18);
   radioOK = rf::init();
-  configured = *WIFI_NAME && *SERVER_NAME && *TX_CALL && *AUTH_KEY;
-  if (!configured)
-    return;
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_NAME, WIFI_PASS);
-  sntp_set_time_sync_notification_cb(synced);
-  sntp_set_sync_interval(900000);
-  configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+  configured = !setupAP && *cfg.server && *cfg.call && *cfg.key;
+  if (setupAP) {
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(apName.c_str(), cfg.admin);
+    note("Setup AP");
+  } else {
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(cfg.ssid, cfg.pass);
+    sntp_set_time_sync_notification_cb(synced);
+    sntp_set_sync_interval(900000);
+    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+  }
+  wakeOLED();
+  displayTick();
+  xTaskCreatePinnedToCore(readButton, "button", 2048, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(serve, "http", 12288, nullptr, 1, nullptr, 0);
 }
 void loop() {
-  network();
-  dispatch();
-  if (millis() - lastDisplay >= 2000) {
-    lastDisplay = millis();
-    char status[180];
-    snprintf(status, sizeof status,
-             "TTGO DAPNET %s\n%s RF:%s\nNTP:%s mask:%04X\nQ:%u RX:%lu\nTX:%lu "
-             "ERR:%lu\nDrop:%lu\n",
-             ENABLE_TX ? "TX" : "MON",
-             !configured ? "CONFIG"
-             : slots     ? "ONLINE"
-             : online    ? "LOGIN"
-                         : "OFFLINE",
-             radioOK ? "OK" : "ERR", validTime() ? "OK" : "WAIT", slots, count,
-             (unsigned long)received, (unsigned long)transmitted,
-             (unsigned long)errors, (unsigned long)dropped);
-    Serial.print(status);
-    if (oled) {
-      screen.clearDisplay();
-      screen.setTextColor(SSD1306_WHITE);
-      screen.setCursor(0, 0);
-      screen.print(status);
-      screen.display();
-    }
+  static bool mdns = false, hadTime = false;
+  if (restartPending) {
+    delay(10);
+    return;
   }
-  delay(2);
+  if (!setupAP && WiFi.status() == WL_CONNECTED && !mdns) {
+    mdns = MDNS.begin("dapnet");
+    if (mdns)
+      MDNS.addService("http", "tcp", 80);
+  }
+  if (hadTime != validTime()) {
+    hadTime = validTime();
+    note(hadTime ? "NTP OK" : "NTP expired");
+  }
+  network();
+  Page test{};
+  if (xQueueReceive(testQueue, &test, 0) == pdTRUE)
+    enqueue(test);
+  displayTick();
+  {
+    Guard guard;
+    snap = {received, transmitted, dropped, errors,     count,
+            slots,    radioOK,     online,  validTime()};
+  }
+  dispatch();
+  if (millis() - lastDisplay >= 5000) {
+    lastDisplay = millis();
+    Serial.printf(
+        "DAPNET %s %s RF:%d NTP:%d mask:%04X Q:%u RX:%u TX:%u ERR:%u Drop:%u\n",
+        cfg.tx ? "TX" : "MON",
+        slots    ? "ONLINE"
+        : online ? "LOGIN"
+                 : "OFFLINE",
+        radioOK, validTime(), slots, count, received, transmitted, errors,
+        dropped);
+  }
+  delay(5);
 }
