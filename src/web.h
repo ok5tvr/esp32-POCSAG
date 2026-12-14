@@ -10,7 +10,7 @@ String quoteJson(const char *s) {
     unsigned char c = *s++;
     if (c == '\n') { out += "\\n"; continue; }
     if (c == '\r') { out += "\\r"; continue; }
-    if (c == '" || c == '\\')
+    if (c == '"' || c == '\\')
       out += '\\';
     out += char(c < 32 ? ' ' : c);
   }
