@@ -1,3 +1,4 @@
+#include "../src/indicator.h"
 #include "../src/pager.h"
 #include <cassert>
 uint32_t word(const Frame &f, int i) {
@@ -7,6 +8,14 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  for (unsigned ms = 0; ms < 2000; ++ms) {
+    assert(ledLevel(ms, true, true, false, true));
+    assert(ledLevel(ms, false, true, false, true) == (ms < 80));
+    assert(ledLevel(ms, false, true, false, false) == (ms % 1000 < 300));
+    assert(ledLevel(ms, false, true, true, false) ==
+           (ms < 100 || (ms >= 240 && ms < 340)));
+    assert(ledLevel(ms, false, false, true, false) == (ms % 250 < 125));
+  }
   assert(slotMask("048C") == 0x1111);
   assert(slotMask("0z") == 0);
   assert(!allowed(0, 1, 140) && allowed(200, 1, 140) && !allowed(6000, 1, 140));

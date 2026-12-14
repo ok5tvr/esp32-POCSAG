@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.2.0
+## První spuštění • v0.2.1
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -52,3 +52,17 @@ Fronta má 48 míst, platnost zprávy 120 sekund. Při odpojení se vyprázdní.
 Test kodéru a plánovače na PC spustíš příkazem `g++ -std=c++11 tests/test.cpp -o pager-test && ./pager-test`.
 
 [Protokol DAPNET](https://hampager.de/dokuwiki/doku.php?id=dapnetprotocol)
+
+## Stavová LED • GPIO25
+
+Vestavěná uživatelská LED pracuje i při vypnutém OLED. Signalizace využívá úlohu tlačítka a nevkládá prodlevy do obsluhy rádia.
+
+| Signál | Význam |
+|---|---|
+| Krátký záblesk každé 2 s | DAPNET přidělil sloty, čas je synchronizovaný a rádio připravené. Platí pro MON i TX. |
+| Souvislé světlo po dobu odesílání rámce | Probíhá pokus o vysílání. Výsledek najdeš v historii. |
+| Delší bliknutí každou sekundu | Čekání na připojení, sloty nebo synchronizaci času |
+| Dvojblik každé 2 s | Konfigurační hotspot |
+| Rychlé pravidelné blikání 4× za sekundu | Chyba rádia, má přednost před stavem sítě |
+
+Výchozí polarita je aktivní HIGH. Pokud LED na tvé revizi svítí obráceně, do sekce `[env:ttgo]` v `platformio.ini` přidej `build_flags = -DDAPNET_LED_ACTIVE_LOW=1` a firmware znovu sestav. Kontrolky napájení a nabíjení firmware neovládá.

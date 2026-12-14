@@ -106,7 +106,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.2.0 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.2.1 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -187,6 +187,8 @@ void setup() {
     sntp_set_sync_interval(900000);
     configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
   }
+  pinMode(LED_BUILTIN, OUTPUT);
+  snap.radio = radioOK;
   wakeOLED();
   displayTick();
   xTaskCreatePinnedToCore(readButton, "button", 2048, nullptr, 1, nullptr, 0);

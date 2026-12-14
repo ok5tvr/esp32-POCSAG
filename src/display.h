@@ -1,4 +1,8 @@
 #pragma once
+#include "indicator.h"
+#ifndef DAPNET_LED_ACTIVE_LOW
+#define DAPNET_LED_ACTIVE_LOW 0
+#endif
 uint32_t awakeAt, lastDraw;
 std::atomic<unsigned> buttonAction(0);
 // Sample independently of blocking DAPNET connections and FIFO writes.
@@ -13,6 +17,14 @@ void readButton(void *) {
     if (held && !down && now - start >= 40)
       buttonAction = now - start >= 6000 ? 3 : now - start >= 2000 ? 2 : 1;
     held = down;
+    Snapshot state;
+    {
+      Guard guard;
+      state = snap;
+    }
+    bool lit = ledLevel(now, sending.load(), state.radio, setupAP,
+                        state.mask && state.ntp && state.tcp);
+    digitalWrite(LED_BUILTIN, lit != bool(DAPNET_LED_ACTIVE_LOW));
     delay(20);
   }
 }
