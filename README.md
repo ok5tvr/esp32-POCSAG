@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.2.3
+## První spuštění • v0.2.4
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -88,6 +88,7 @@ Přes datový USB kabel otevři sériový terminál na 115200 Bd. Pošli jeden p
 
 | Příkaz | Účinek |
 |---|---|
+| `SHOW` (0.2.4+) | Zobrazí na OLED heslo pro admin bez odpojení Wi-Fi. Heslo se neposílá do sériového logu. |
 | `AP` | Zapne konfigurační hotspot, zastaví DAPNET do restartu. |
 | `RESTART` | Restart bez mazání nastavení. |
 | `WIFI RESET` | Vymaže jen SSID a heslo domácí sítě v konfiguraci projektu, uloží ji a restartuje do hotspotu. Účet DAPNET, režim TX a heslo administrátora zůstávají. |

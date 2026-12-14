@@ -106,7 +106,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.2.3 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.2.4 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -197,6 +197,10 @@ void usbCommands() {
     if (c == '\n' || c == '\r') {
       if (used < sizeof cmd && used && !restartPending && !updating) {
         cmd[used] = 0;
+        if (!strcmp(cmd, "SHOW")) {
+          wakeOLED(true);
+          Serial.println(oled ? "Check OLED for admin password" : "OLED missing on I2C");
+        }
         if (!strcmp(cmd, "AP")) enterSetup();
         if (!strcmp(cmd, "RESTART")) ESP.restart();
         if (!strcmp(cmd, "WIFI RESET")) {
@@ -252,7 +256,7 @@ void wifiTick() {
     if (WiFi.softAPdisconnect(true)) {
       rescueAP = false;
       apReady = false;
-      wakeOLED();
+      if (!showPassword || sleeping) wakeOLED();
     }
     break;
   case WifiStep::Disconnect:
@@ -268,7 +272,7 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.2.3 | USB: AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.2.4 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   testQueue = xQueueCreate(1, sizeof(Page));
@@ -276,7 +280,14 @@ void setup() {
   WiFi.mode(WIFI_STA);
   loadConfig();
   Wire.begin(21, 22);
-  oled = screen.begin(SSD1306_SWITCHCAPVCC, 0x3c, false, false);
+  for (uint8_t addr = 0x3c; addr <= 0x3d && !oled; ++addr) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      oled = screen.begin(SSD1306_SWITCHCAPVCC, addr, false, false);
+      if (oled) Serial.printf("OLED I2C 0x%02X\n", addr);
+    }
+  }
+  if (!oled) Serial.println("OLED missing on I2C (SDA 21, SCL 22)");
   SPI.begin(5, 19, 27, 18);
   radioOK = rf::init();
   configured = !setupAP && *cfg.server && *cfg.call && *cfg.key;

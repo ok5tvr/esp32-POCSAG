@@ -43,7 +43,6 @@ void wakeOLED(bool password = false) {
 }
 void enterSetup();
 void displayTick() {
-  uint32_t now = millis();
   String ip = apVisible()                         ? WiFi.softAPIP().toString()
               : WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString()
                                               : "";
@@ -54,7 +53,7 @@ void displayTick() {
     static bool seen = false;
     if (ip.length() && !seen) {
       seen = true;
-      wakeOLED();
+      if (!showPassword || sleeping) wakeOLED();
     }
   }
   unsigned action = buttonAction.exchange(0);
@@ -64,10 +63,12 @@ void displayTick() {
   }
   if (action)
     wakeOLED(action == 2);
-  if (wakeRequested.exchange(false))
+  if (wakeRequested.exchange(false) && (!showPassword || sleeping))
     wakeOLED();
   if (!oled || sleeping)
     return;
+  // Sample only after every wakeOLED call. A previous tick can underflow age.
+  uint32_t now = millis();
   uint32_t age = now - awakeAt;
   if (age >= 60000) {
     screen.ssd1306_command(SSD1306_DISPLAYOFF);
@@ -93,8 +94,8 @@ void displayTick() {
     row(0, apVisible() ? apName : "DAPNET / admin");
     row(1, ip);
     row(2, apVisible() ? "WiFi + admin key" : "Admin password");
-    for (int i = 0; i < 3; i++)
-      row(3 + i, String(cfg.admin).substring(16 * i, 16 * i + 16));
+    row(3, cfg.admin);
+    row(5, "User: admin");
   } else if (!ip.length()) {
     unsigned code = wifiReason.load();
     row(0, fromNvs ? "WiFi / NVS" : "WiFi / config");

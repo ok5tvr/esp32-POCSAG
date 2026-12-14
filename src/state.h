@@ -29,7 +29,7 @@ String randomKey() {
 }
 void loadConfig() {
   prefs.begin("dapnet", false);
-  if (prefs.getBytesLength("v2") == sizeof cfg)
+  if (prefs.isKey("v2") && prefs.getBytesLength("v2") == sizeof cfg)
     fromNvs = prefs.getBytes("v2", &cfg, sizeof cfg) == sizeof cfg;
   if (!cfg.admin[0]) {
     String password = prefs.getString("admin", "");
