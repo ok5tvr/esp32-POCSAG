@@ -1,5 +1,6 @@
 #pragma once
 #include "indicator.h"
+#include "oled_timer.h"
 #ifndef DAPNET_LED_ACTIVE_LOW
 #define DAPNET_LED_ACTIVE_LOW 0
 #endif
@@ -70,7 +71,7 @@ void displayTick() {
   // Sample only after every wakeOLED call. A previous tick can underflow age.
   uint32_t now = millis();
   uint32_t age = now - awakeAt;
-  if (age >= 60000) {
+  if (oledOff(now, awakeAt)) {
     screen.ssd1306_command(SSD1306_DISPLAYOFF);
     sleeping = true;
     return;
@@ -90,12 +91,16 @@ void displayTick() {
     screen.setCursor(x, y + 10 * i);
     screen.print(value.substring(0, 20));
   };
-  if (apVisible() || showPassword) {
+  if (age < 60000 && (apVisible() || showPassword)) {
     row(0, apVisible() ? apName : "DAPNET / admin");
     row(1, ip);
     row(2, apVisible() ? "WiFi + admin key" : "Admin password");
     row(3, cfg.admin);
     row(5, "User: admin");
+  } else if (apVisible()) {
+    row(0, apName);
+    row(1, ip);
+    row(3, "BOOT / USB SHOW");
   } else if (!ip.length()) {
     unsigned code = wifiReason.load();
     row(0, fromNvs ? "WiFi / NVS" : "WiFi / config");

@@ -41,6 +41,14 @@ void disconnectNode() {
   retryAt = millis() + 30000;
 }
 void enqueue(Page &p) {
+  if (cfg.tx) {
+    const char *reason = filtersReady ? filters.check(rxPattern, p.ric, p.msg) : "FILTER ERR";
+    if (reason) {
+      ++filteredCount;
+      recordPage(p, reason, validTime());
+      return;
+    }
+  }
   if (cfg.tx && validTime() && radioOK && count < 48 && slots) {
     recordPage(p, "QUEUE", true);
     p.arrival = millis();
@@ -106,7 +114,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.2.5 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.3.0 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -279,7 +287,7 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.2.5 | USB: SHOW / AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.3.0 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   testQueue = xQueueCreate(1, sizeof(Page));

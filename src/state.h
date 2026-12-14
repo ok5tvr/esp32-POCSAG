@@ -1,5 +1,6 @@
 #pragma once
 #include "pager.h"
+#include "filters.h"
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <Update.h>
@@ -14,6 +15,10 @@ struct Config {
   unsigned ric = 0;
 } cfg;
 Preferences prefs;
+TxFilters filters{};
+Pattern rxPattern, webPattern;
+bool filtersReady = true;
+std::atomic<unsigned> filteredCount(0);
 std::atomic<bool> setupAP(false), rescueAP(false), updating(false);
 bool apVisible() { return setupAP || rescueAP; }
 String apName, token;
@@ -29,6 +34,16 @@ String randomKey() {
 }
 void loadConfig() {
   prefs.begin("dapnet", false);
+  if (prefs.isKey("txfilters")) {
+    filtersReady = prefs.getBytesLength("txfilters") == sizeof filters &&
+        prefs.getBytes("txfilters", &filters, sizeof filters) == sizeof filters &&
+        !filters.rics[512] && !filters.block[512] && !filters.allow[512] &&
+        !filters.check(rxPattern, 0, nullptr);
+    if (!filtersReady) {
+      filters = TxFilters{};
+      Serial.println("Invalid TX filter storage, TX blocked");
+    }
+  }
   if (prefs.isKey("v2") && prefs.getBytesLength("v2") == sizeof cfg)
     fromNvs = prefs.getBytes("v2", &cfg, sizeof cfg) == sizeof cfg;
   if (!cfg.admin[0]) {

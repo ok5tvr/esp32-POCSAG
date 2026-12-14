@@ -4,14 +4,22 @@ const char UI[] PROGMEM=R"PAGE(<!doctype html>
 <title>DAPNET • ESP32</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:980px;padding:20px;background:#0b1521;color:#e5f1fc;font:15px system-ui}header,nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:23px;margin:6px 0}small,label,th{color:#a7bed2;font-weight:500}nav{margin:22px 0}button,input{font:inherit;color:inherit;background:#20374c;border:1px solid #33516d;border-radius:9px;padding:10px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}.on,button:hover:enabled{color:#08241c;background:#58e4bd}article{padding:18px;border:1px solid #294054;background:#122335;border-radius:15px;margin-bottom:14px;overflow:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.grid b{display:block;font:600 19px monospace;margin:7px 0}#slots{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:14px 0}i{text-align:center;background:#24394e;font:16px monospace;padding:10px 0;border-radius:5px}.now{outline:2px solid #ffbc54}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:9px 5px;border-bottom:1px solid #304557}td:last-child{overflow-wrap:anywhere;max-width:300px}input:not([type=checkbox]){display:block;width:100%;margin-top:5px}form .grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:20px}#msg{color:#ffc973;position:sticky;top:0;background:#0b1521;z-index:2}pre{line-height:1.6}#state{color:#58e4bd}button{font-weight:550}@media(max-width:600px){body{padding:10px}#slots{grid-template-columns:repeat(8,1fr)}article{padding:12px}nav{gap:4px}button{font-size:13px;padding:9px}}
+#filters label{display:block;margin:16px 0 6px}textarea{width:100%;padding:10px;background:#0b1521;color:inherit;border:1px solid #33516d;border-radius:8px;resize:vertical;font:15px monospace}#filters small{display:block;margin:6px 0 12px;line-height:1.55}#example{font-size:13px;margin-top:8px}
 </style>
-<header><div><small>ESP32　/　POCSAG 1200　/　v0.2.5</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
+<header><div><small>ESP32　/　POCSAG 1200　/　v0.3.0</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
 <nav></nav><p id="msg" role="status"></p>
 <section><article><div id="metrics" class="grid"></div></article>
 <article><b id="slotTitle"></b><div id="slots"></div><small id="legend"></small></article>
 <article><div id="system" class="grid"></div></article></section>
 <section hidden><article><div class="bar"><button id="prev">←</button><span id="page"></span><button id="next">→</button><label><input id="text" type="checkbox"><span id="show"></span></label></div><table><thead id="head"></thead><tbody id="rows"></tbody></table></article></section>
-<section hidden><article><form id="settings"><div class="grid" id="fields"></div><button class="on" id="save"></button> <button type="button" id="wifiOnly"></button></form></article></section>
+<section hidden><article><form id="settings"><div class="grid" id="fields"></div><button class="on" id="save"></button> <button type="button" id="wifiOnly"></button></form></article>
+<article><form id="filters"><b id="ft"></b>
+<label for="rics" id="rl"></label><input id="rics" name="rics" maxlength="512" autocomplete="off">
+<button id="example" type="button"></button>
+<label for="block" id="bl"></label><textarea rows="3" name="block" id="block" maxlength="512" placeholder="^NAGIOS.*$"></textarea>
+<small id="bh"></small>
+<label for="allow" id="al"></label><textarea rows="3" name="allow" id="allow" maxlength="512" placeholder="^(G|M|2).+$"></textarea>
+<small id="ah"></small><small id="fh"></small><button class="on" id="fs" disabled></button></form></article></section>
 <section hidden><article class="bar"><button id="wake">OLED</button><button id="test"></button><button id="restart"></button></article>
 <article><b id="otaLabel"></b><input type="file" id="file" accept=".bin"><p><button id="ota">OTA</button></p></article>
 <article><b id="logTitle"></b><pre id="log"></pre></article></section>
@@ -31,11 +39,11 @@ $('test').textContent=L('Test na vlastní RIC','Test own RIC');
 $('wake').textContent=L('Probudit OLED','Wake OLED');
 $('restart').textContent='Restart';$('save').textContent=L('Uložit a restartovat','Save and restart');
 const clock=t=>t?new Date(t*1000).toISOString().slice(11,19):'—';
-async function get(path,opt){let r=await fetch('/'+path,opt);if(!r.ok)throw Error(r.status);return r.json()}
+async function get(path,opt){let r=await fetch('/'+path,opt);if(!r.ok){let v=await r.json().catch(()=>null);throw Error(typeof v==='string'?v:String(r.status))};return r.json()}
 function grid(id,data){$(id).replaceChildren();for(let [name,v] of data){let d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');s.textContent=name;b.textContent=v;d.append(s,b);$(id).append(d)}}
 function render(s){
 $('state').textContent=cfg.ap?'SETUP AP':s.active?'● TX':s.mask?'● ONLINE':s.tcp?'LOGIN':'OFFLINE';
-grid('metrics',[['UTC',clock(s.ntp?s.utc:0)],['NTP',s.ntp?'OK':'WAIT'],['SX1278',s.radio?'OK':'ERR'],[L('Fronta','Queue'),s.q+' / 48'],['RX',s.rx],['TX',s.tx],[L('Zahozeno','Dropped'),s.drop],[L('Chyby RF','RF errors'),s.err]]);
+grid('metrics',[['UTC',clock(s.ntp?s.utc:0)],['NTP',s.ntp?'OK':'WAIT'],['SX1278',s.radio?'OK':'ERR'],[L('Fronta','Queue'),s.q+' / 48'],['RX',s.rx],['TX',s.tx],[L('Filtrováno','Filtered'),s.filtered],[L('Zahozeno','Dropped'),s.drop],[L('Chyby RF','RF errors'),s.err]]);
 $('slots').replaceChildren();let mask='';
 for(let i=0;i<16;i++){let e=document.createElement('i');e.textContent=i.toString(16).toUpperCase();if(s.mask&(1<<i)){e.className='on';mask+=e.textContent}if(s.ntp&&s.slot===i)e.classList.add('now');$('slots').append(e)}
 $('slotTitle').textContent=L('Časové sloty','Time slots')+' • '+(mask||'—');
@@ -58,10 +66,25 @@ async function poll(){if(!cfg||busy||polling)return;polling=true;try{render(awai
 async function post(path,body,reset=false){
 if(busy)return;busy=true;$('msg').textContent='…';
 try{await get(path,{method:'POST',headers:{'X-Dapnet':cfg.token},body});$('msg').textContent=reset?L('Restartuji. Ověř IP na OLED.','Restarting. Check IP on OLED.'):path==='test'?L('Test ve frontě','Test queued'):'OK';if(reset){setTimeout(()=>location.reload(),9000);return}}
-catch(e){$('msg').textContent=L('Akce selhala. Zkontroluj nastavení a stav TX. ','Action failed. Check settings and TX. ')+e}busy=false
+catch(e){$('msg').textContent=path==='filters'?L('Filtry nebyly uloženy. Zkontroluj vzory, RIC nebo aktivní TX. ','Filters not saved. Check patterns, RIC or active TX. ')+e.message:path==='test'?L('Test odmítnut • ','Test rejected • ')+e.message:L('Akce selhala. Zkontroluj nastavení a stav TX. ','Action failed. Check settings and TX. ')+e}busy=false
 }
 async function init(){
 cfg=await get('config');$('title').textContent=(cfg.call||'DAPNET')+' / '+(cfg.ap?'AP':cfg.tx?'TX':'MON');
+$('ft').textContent=L('Filtry vysílání (TX)','Transmit filters (TX)');
+$('rl').textContent=L('Blokované RIC oddělené čárkami','Blocked RICs separated by commas');
+$('example').textContent=L('Vložit 7 ukázkových RIC','Insert 7 sample RICs');
+$('example').onclick=()=>{if(!$('rics').value||confirm(L('Nahradit seznam RIC?','Replace RIC list?')))$('rics').value='0000008,0000200,0000208,0000216,0000224,0002504,0004512'};
+$('bl').textContent=L('Blokované zprávy (vzory)','Blocked messages (patterns)');
+$('bh').textContent=L('Stačí shoda s jedním vzorem. Blokace má přednost.','Any match blocks TX. Blocks take priority.');
+$('al').textContent=L('Povolené zprávy (vzory)','Allowed messages (patterns)');
+$('ah').textContent=L('Zpráva musí vyhovět všem zadaným vzorům. Pro alternativy použij (A|B).','All supplied patterns must match. Use (A|B) for alternatives.');
+$('fh').textContent=L('Jeden regulární výraz na řádek pro celou zprávu. Rozlišují se malá a velká písmena. Řádky od # jsou komentáře. Prázdné pole nefiltruje. Limit 512 B na pole. Filtry ukládej zvlášť.','One case-sensitive expression per line, matching the entire message. # starts a comment line. Empty fields disable filtering. 512 B per field. Save filters separately.');
+$('fs').textContent=L('Uložit jen filtry a restartovat','Save filters only and restart');
+const rules=await get('filters');
+for(const k of ['rics','block','allow'])$(k).value=rules[k];
+if(!rules.valid)$('msg').textContent=L('Chyba filtrů. TX blokován do nového uložení.','Filter error. TX blocked until saved.');
+$('fs').disabled=false;
+$('filters').onsubmit=e=>{e.preventDefault();if(confirm($('fs').textContent+'?'))post('filters',new URLSearchParams(new FormData(e.target)),true)};
 let keep=L(' • prázdné ponechá původní',' • blank keeps existing');
 for(let [k,label,type='text',min,max] of [['ssid','Wi-Fi SSID'],['pass',L('Heslo Wi-Fi','Wi-Fi password')+keep,'password'],['openWifi',L('Otevřená síť bez hesla','Open network without password'),'checkbox'],['server','DAPNET server'],['call','Callsign'],['key','AuthKey'+keep,'password'],['ric',L('Vlastní RIC (0 vypne test)','Own RIC (0 disables test)'),'number',0,2097151],['power',L('Výkon (dBm)','Power (dBm)'),'number',2,17],['offset','Offset (Hz)','number',-3000,3000],['invert',L('Inverze bitů','Invert bits'),'checkbox'],['tx',L('Povolit vysílání','Enable TX'),'checkbox']]){
 let l=document.createElement('label'),i=document.createElement('input');l.textContent=label+' ';i.name=k;i.type=type;if(type==='checkbox'){i.checked=!!cfg[k];i.value=1}else if(type==='password')i.autocomplete='new-password';else{i.value=cfg[k];i.required=true}if(type==='number'){i.min=min;i.max=max}l.append(i);$('fields').append(l)}

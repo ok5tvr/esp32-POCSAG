@@ -16,7 +16,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.2.5
+## První spuštění • v0.3.0
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -35,7 +35,7 @@ DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nasta
 
 Nedrž BOOT při zapínání desky. Pokud na tvé revizi tlačítko chybí, lze připojit momentové tlačítko mezi GPIO0 a GND. Bez OLED použij příkaz `SHOW` přes USB. RESET/EN vždy restartuje desku.
 
-Obraz se posouvá o několik pixelů, po 15 sekundách klesne kontrast a po 60 sekundách se panel vypne. Provoz rádia pokračuje. Displej lze probudit i ze stránky Servis. Běžné zprávy jej nerozsvěcují.
+Obraz se posouvá o několik pixelů, po 15 sekundách klesne kontrast a po 5 minutách se panel vypne. Heslo se skryje už po 60 sekundách. Provoz rádia pokračuje. Displej lze probudit i ze stránky Servis. Běžné zprávy jej nerozsvěcují.
 
 ## Správa a soukromí
 
@@ -94,3 +94,15 @@ Přes datový USB kabel otevři sériový terminál na 115200 Bd. Pošli jeden p
 | `WIFI RESET` | Vymaže jen SSID a heslo domácí sítě v konfiguraci projektu, uloží ji a restartuje do hotspotu. Účet DAPNET, režim TX a heslo administrátora zůstávají. |
 
 Po resetu mají prázdné údaje Wi-Fi v NVS přednost před hlavičkou. Připoj se k hotspotu a nastav domácí síť přes web. Při aktivním OTA se příkazy ignorují.
+
+## Filtry vysílání
+
+V Nastavení otevři Filtry vysílání (TX). Použij **Uložit jen filtry a restartovat**. Filtry mají samostatný záznam v NVS. Nejprve ulož případné změny Wi-Fi či DAPNETu, protože oba formuláře restartují zařízení. Výchozí seznamy jsou prázdné. Tlačítko ukázkových RIC vloží `0000008,0000200,0000208,0000216,0000224,0002504,0004512`. Blokace RIC 2504 potlačí i časové zprávy pro Skyper.
+
+1. **RIC** blokuje adresy uvedené desítkově v rozsahu 0–2097151. Úvodní nuly se ignorují.
+2. **BLOCK** blokuje zprávu při shodě s libovolným zakázaným vzorem. Například `^NAGIOS.*$` blokuje zprávy začínající NAGIOS.
+3. **ALLOW** vyžaduje shodu se všemi povolenými vzory. Pro alternativy použij jeden řádek, například `^(G|M|2).+$`.
+
+Vzor porovnává celou zprávu včetně mezer a rozlišuje velikost písmen. Pro hledání uvnitř použij `.*TEST.*`. Prázdné řádky a řádky začínající # jsou vynechány. Každé pole má limit 512 bajtů. Podporována je podmnožina regulárních výrazů pro ASCII s tečkou, třídami `[0-9]`, `[^A-Z]`, skupinami, alternativami, `*`, `+`, `?`, kotvami na okrajích a zpětným lomítkem pro speciální znaky. Použij nejvýše 8 úrovní skupin a 192 stavů na výraz. Zápisy jako `\d`, `{2,4}` nebo lookahead nejsou podporovány. Neplatné filtry se neuloží.
+
+V TX se zprávy kontrolují před vložením do fronty. Filtrované síťové zprávy se počítají zvlášť a v historii nesou důvod RIC, BLOCK nebo ALLOW. Test ze Servisu respektuje stejné filtry. Režim MON dál zobrazuje všechny přijaté platné zprávy.

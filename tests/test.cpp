@@ -1,3 +1,5 @@
+#include "../src/filters.h"
+#include "../src/oled_timer.h"
 #include "../src/wifi_status.h"
 #include "../src/indicator.h"
 #include "../src/pager.h"
@@ -9,6 +11,31 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  assert(!oledOff(299999,0) && oledOff(300000,0));
+  assert(oledOff(299999,UINT32_MAX));
+  TxFilters rules{};
+  Pattern re;
+  assert(!rules.check(re,8,"OK"));
+  strcpy(rules.rics,"0000008,0000200,0000208,0000216,0000224,0002504,0004512");
+  assert(!strcmp(rules.check(re,8,"OK"),"RIC"));
+  assert(!strcmp(rules.check(re,2504,"OK"),"RIC"));
+  strcpy(rules.block,"# comment\r\n^NAGIOS.*$\nBAD\nG[0-9]+");
+  strcpy(rules.allow,"^(G|M|2).+$\n.*OK.*");
+  assert(!rules.check(re,0,nullptr));
+  assert(!strcmp(rules.check(re,42,"NAGIOS down"),"BLOCK"));
+  assert(!strcmp(rules.check(re,42,"G12"),"BLOCK"));
+  assert(!strcmp(rules.check(re,42,"BAD"),"BLOCK"));
+  assert(!strcmp(rules.check(re,42,"MISSING"),"ALLOW"));
+  assert(!strcmp(rules.check(re,42,"NOTOK"),"ALLOW"));
+  assert(!rules.check(re,42,"M OK"));
+  assert(!rules.check(re,42,"G12 OK"));
+  assert(!rules.check(re,42,"2OK"));
+  strcpy(rules.allow,"(a+)+b");
+  assert(rules.check(re,42,"aaaaaaaaaaaaaaaaaaaaaa"));
+  strcpy(rules.allow,"[abc");
+  assert(rules.check(re,0,nullptr));
+  strcpy(rules.rics,"2097152");
+  assert(!strcmp(rules.check(re,0,nullptr),"INVALID RIC"));
   WifiPlan plan;
   assert(plan.step(15000, false, false, false, false) == WifiStep::Disconnect);
   assert(plan.step(15749, false, false, false, false) == WifiStep::Wait);

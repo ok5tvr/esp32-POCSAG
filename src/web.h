@@ -8,7 +8,9 @@ String quoteJson(const char *s) {
   String out = "\"";
   while (*s) {
     unsigned char c = *s++;
-    if (c == '"' || c == '\\')
+    if (c == '\n') { out += "\\n"; continue; }
+    if (c == '\r') { out += "\\r"; continue; }
+    if (c == '" || c == '\\')
       out += '\\';
     out += char(c < 32 ? ' ' : c);
   }
@@ -46,7 +48,7 @@ void statusApi() {
       out += ',';
     out += "[" + String(e.at) + "," + quoteJson(e.what) + "]";
   }
-  reply(200, out + "]}");
+  reply(200, out + "],\"filtered\":" + filteredCount.load() + "}");
 }
 void historyApi() {
   unsigned start = constrain(web.arg("start").toInt(), 0L, 90L);
@@ -113,6 +115,31 @@ void restartSoon() {
   reply(200, "true");
   delay(650);
   ESP.restart();
+}
+void saveFilters() {
+  TxFilters next{};
+  auto copyField = [](const char *key, char *dest) {
+    if (!web.hasArg(key)) return false;
+    String value = web.arg(key);
+    value.replace("\r\n", "\n");
+    if (value.length() > 512 || strlen(value.c_str()) != value.length()) return false;
+    value.toCharArray(dest, 513);
+    return true;
+  };
+  if (!copyField("rics",next.rics) || !copyField("block",next.block) ||
+      !copyField("allow",next.allow)) {
+    reply(400,quoteJson("512 B"));
+    return;
+  }
+  const char *err = next.check(webPattern,0,nullptr);
+  if (err) { reply(400,quoteJson(err)); return; }
+  if (!pauseForRestart()) return;
+  if (prefs.putBytes("txfilters",&next,sizeof next) != sizeof next) {
+    restartPending=false;
+    reply(500,"false");
+    return;
+  }
+  restartSoon();
 }
 void saveConfig(bool wifiOnly) {
   Config c = cfg;
@@ -209,6 +236,13 @@ void serve(void *) {
         return statusApi();
       if (path == "/history")
         return historyApi();
+      if (path == "/filters") {
+        reply(200, String("{\"rics\":") + quoteJson(filters.rics) +
+          ",\"block\":" + quoteJson(filters.block) +
+          ",\"allow\":" + quoteJson(filters.allow) +
+          ",\"valid\":" + int(filtersReady) + "}");
+        return;
+      }
       if (path == "/config") {
         reply(200, String("{\"token\":") + quoteJson(token.c_str()) +
                        ",\"ssid\":" + quoteJson(cfg.ssid) +
@@ -229,6 +263,7 @@ void serve(void *) {
         reply(409, "false");
         return;
       }
+      if (path == "/filters") return saveFilters();
       if (path == "/save" || path == "/wifi")
         return saveConfig(path == "/wifi");
       if (path == "/restart")
@@ -244,6 +279,8 @@ void serve(void *) {
         p.fn = 3;
         p.arrival = millis();
         snprintf(p.msg, sizeof p.msg, "%s DAPNET TEST", cfg.call);
+        const char *blocked = filtersReady ? filters.check(webPattern,p.ric,p.msg) : "FILTER ERR";
+        if (blocked) { reply(422,quoteJson(blocked)); return; }
         bool ok = cfg.tx && cfg.ric && s.ntp && s.radio && s.mask && s.q < 48 &&
                   xQueueSend(testQueue, &p, 0) == pdTRUE;
         reply(ok ? 200 : 409, ok ? "true" : "false");
