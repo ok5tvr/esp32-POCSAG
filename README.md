@@ -4,6 +4,26 @@ Samostatný vysílač pro DAPNET. ESP32 přijímá zprávy přes Wi-Fi z uzlu DA
 
 **Experimentální firmware.** Před provozem ověř frekvenci, zdvih, polaritu a příjem na pageru. Výchozí režim MON nevysílá.
 
+<table>
+  <tr>
+    <td width="49%" align="center">
+      <a href="docs/images/ttgo.jpg"><img src="docs/images/ttgo.jpg" width="100%" alt="Vysílač LILYGO TTGO LoRa32 s anténou a OLED při připojování k Wi-Fi"></a><br>
+      <a href="docs/images/dashboard.jpg"><img src="docs/images/dashboard.jpg" width="100%" alt="Webový přehled stanice OK5TVR s přidělenými sloty 048C"></a>
+    </td>
+    <td width="51%" align="center">
+      <a href="docs/images/quansheng.jpg"><img src="docs/images/quansheng.jpg" width="100%" alt="Quansheng s přijatou testovací zprávou od OK5TVR na 439,9875 MHz"></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">Vysílač TTGO LoRa32 a přehled DAPNET</td>
+    <td align="center">Příjem testovací zprávy na Quanshengu</td>
+  </tr>
+</table>
+
+**Historie zpráv** · Webové rozhraní v0.2.5
+
+[![Historie zpráv DAPNET s časem UTC, adresami RIC a stavem vysílání](docs/images/history.png)](docs/images/history.png)
+
 ## Hardware
 
 TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi desky. Varianta 868/915 MHz není vhodná.
