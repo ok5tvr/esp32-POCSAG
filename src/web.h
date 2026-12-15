@@ -70,7 +70,7 @@ void historyApi() {
     if (out.length() > 1)
       out += ',';
     out += "[" + String(e.when) + "," + e.ric + "," + e.fn + "," + e.len + "," +
-           quoteJson(e.status);
+           quoteJson(e.status) + "," + e.kind;
     if (web.arg("text") == "1")
       out += "," + quoteJson(e.msg);
     out += "]";
@@ -215,9 +215,10 @@ void uploadFirmware() {
     }
   }
 }
+#include "service_api.h"
 void serve(void *) {
-  const char *headers[] = {"X-Dapnet"};
-  web.collectHeaders(headers, 1);
+  const char *headers[] = {"X-Dapnet","X-Pager-Key"};
+  web.collectHeaders(headers, 2);
   web.on("/", HTTP_GET, [] {
     if (!auth()) {
       web.requestAuthentication();
@@ -237,12 +238,20 @@ void serve(void *) {
       },
       uploadFirmware);
   web.onNotFound([] {
+    if (web.uri()=="/integration") {
+      if(!opt.home || web.header("X-Pager-Key")!=opt.key) {reply(403,"false");return;}
+      if(web.method()==HTTP_GET) return integrationStatus();
+      if(web.method()==HTTP_POST) return submitLocal();
+      reply(405,"false"); return;
+    }
     if (!auth()) {
       web.requestAuthentication();
       return;
     }
     String path = web.uri();
     if (web.method() == HTTP_GET) {
+      if (path == "/traffic") return trafficApi();
+      if (path == "/services") return serviceOptions();
       if (path == "/status")
         return statusApi();
       if (path == "/history")
@@ -267,6 +276,7 @@ void serve(void *) {
         return;
       }
     } else if (web.method() == HTTP_POST && authorized()) {
+      if (path == "/local") return submitLocal();
       if (path == "/wake") {
         wakeRequested = true;
         reply(200, "true");
@@ -276,6 +286,7 @@ void serve(void *) {
         reply(409, "false");
         return;
       }
+      if (path == "/services") return saveServices();
       if (path == "/filters") return saveFilters();
       if (path == "/save" || path == "/wifi")
         return saveConfig(path == "/wifi");
@@ -288,6 +299,7 @@ void serve(void *) {
           s = snap;
         }
         Page p{};
+        p.kind = LOCAL_MSG;
         p.ric = cfg.ric;
         p.fn = 3;
         p.arrival = millis();

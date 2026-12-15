@@ -1,3 +1,5 @@
+#include "../src/traffic.h"
+#include "../src/beacon.h"
 #include <initializer_list>
 #include "../src/frequency.h"
 #include "../src/filters.h"
@@ -13,6 +15,26 @@ uint32_t word(const Frame &f, int i) {
   return v;
 }
 int main() {
+  Traffic t{};
+  Traffic::Summary totals;
+  t.incoming(0,8,false);
+  t.incoming(60,42,true);
+  t.sent(62,42,12,150);
+  t.summarize(86399,totals);
+  assert(totals.rx==1 && totals.tx==1 && totals.local==1 && totals.duration[12]==1000);
+  t.summarize(86400,totals);
+  assert(!totals.rx && !totals.tx && !totals.local);
+  for(unsigned i=0;i<50;i++) t.incoming(86401,i,false);
+  t.summarize(86401,totals);
+  assert(totals.rx==50 && totals.in[32]==18);
+  assert(classify(8,"OK5TVR",0)==IDENT && classify(2504,"",0)==CLOCK_MSG);
+  assert(classify(42,"test",42)==PERSONAL && classify(1004,"",0)==DX);
+  assert(validAprsCall("OK5TVR-12") && !validAprsCall("OK5TVR-16"));
+  assert(verifiedLogin("# logresp OK5TVR-12 verified, server","OK5TVR-12"));
+  assert(!verifiedLogin("# logresp OK5TVR-12 unverified","OK5TVR-12"));
+  char sample[160];
+  packet(sample,sizeof sample,"OK5TVR-12",49.5,13.25,439987500);
+  assert(strstr(sample,"!4930.00N/01315.00E]DAPNET POCSAG 1200 439.987500 MHz"));
   const auto granted = slotMask("048C");
   assert(txSlots(granted, 0) == granted);
   assert(txSlots(granted, slotMask("018")) == slotMask("08"));

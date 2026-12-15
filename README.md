@@ -36,7 +36,7 @@ TTGO LoRa32 V2.1 s rádiem pro 433 MHz a anténou pro 70 cm. Zkontroluj revizi d
 
 DIO není potřeba. Firmware doplňuje FIFO přes SPI. Výchozí výkon je nastaven na 5 dBm, zdvih přibližně ±4,5 kHz.
 
-## První spuštění • v0.3.3
+## První spuštění • v0.4.0
 
 1. Připoj anténu nebo vhodnou umělou zátěž. Při náhradě Pi-Star nejprve odpoj původní DAPNET Gateway. I režim MON potvrzuje zprávy serveru, aniž by je vysílal.
 2. Ve VS Code otevři projekt s PlatformIO IDE. V terminálu PlatformIO spusť `git pull --ff-only` a `pio run -e ttgo -t upload`. Přechod z 0.1.0 vyžaduje USB.
@@ -136,3 +136,42 @@ V Nastavení zadej **Kmitočet POCSAG (MHz)**, například `439,9875` nebo `439.
 V Nastavení je výchozí automatický režim. Po jeho vypnutí vyber na tlačítkách 0–F sloty, které chceš používat, a klikni na **Uložit a restartovat**. Náhled ukazuje průnik výběru s aktuálním přídělem. Při přídělu 048C a výběru 08 se vysílá jen ve slotech 0 a 8.
 
 Při každé změně přídělu se výběr vyhodnotí znovu. Bez společného slotu zůstává síť připojená, vysílání se zablokuje a nové zprávy v režimu TX dostanou stav NO SLOT. Omezení platí také pro servisní test. Méně slotů může prodloužit čekání ve frontě.
+
+## Statistiky a služby • v0.4.0
+
+**Statistiky** ukazují provoz od posledního startu v klouzavém okně 96 čtvrthodin (aktuální interval a 95 předchozích). Hodinové sloupce sdružují vždy čtyři intervaly od startu. Graf slotů ukazuje odhad sekund na základě délky úspěšných rámců včetně preambule, bez měření RF. RX zahrnuje platné stránky ze sítě, TX i místní vysílání. Ztráty zahrnují zahozené platné stránky a chyby TX. Sleduje se 32 aktivních RIC, další jsou sloučené pod Ostatní. Restart statistiky v RAM vynuluje.
+
+Historie odhaduje typ podle RIC a textu. RIC 8 je identifikace, 2504 a prefixy XTIME= či YYYYMMDDHHMMSS značí čas. RIC 1004 nebo prefix DX de označí DX Cluster. Osobní znamená shodu s nastaveným vlastním RIC. Zbytek je označen jako Ostatní. Lokální zprávy, počasí a alarm mají vlastní štítek.
+
+### Vlastní pager a Home Assistant
+
+1. V Nastavení zadej vlastní RIC, povol TX a ověř přidělení slotů a NTP. Ve Službách můžeš poslat vlastní zprávu na pager bez odeslání do DAPNET Core. Používají se stejná omezení slotů a filtry jako pro síťové zprávy.
+2. Ve Službách zapni Home Assistant / REST, ulož a po restartu zobraz nezávislý klíč X-Pager-Key. Lze jej vyměnit. Místní HTTP používej jen v důvěryhodné síti. Do vysílání nevkládej citlivá data, zprávy lze přijímat veřejně.
+3. Do secrets.yaml v Home Assistantu přidej následující hodnoty s vlastní IP a klíčem.
+
+```yaml
+pager_url: "http://192.168.1.120/integration"
+pager_key: "DOPLN_KLIC_ZE_SLUZEB"
+```
+
+4. Ulož [balíček](integrations/home_assistant.yaml) jako packages/dapnet.yaml. Pokud balíčky dosud nepoužíváš, pod stávající položku homeassistant v configuration.yaml doplň `packages: !include_dir_named packages`. Nahraď entity teploty, vlhkosti a tlaku (°C, %, hPa) a binary_sensor.nas_online svými názvy. Zkontroluj konfiguraci a restartuj HA. Ověř vygenerovaný název binary_sensor.dapnet_tx_ready.
+5. Počasí se obnoví každých 15 minut, na pager jde v celou hodinu. NAS vyvolá alarm po dvou minutách ve stavu off a informaci při návratu do on. Při výpadku ESP32 či spojení s DAPNETem nelze zaručit přenos. HA má proto také vlastní trvalé oznámení.
+
+GET /integration vrací stav. POST /integration přijímá application/x-www-form-urlencoded s poli kind (local, weather, alert) a text (1–120 tisknutelných ASCII znaků), volitelně display=1 bez vysílání. Obě metody vyžadují hlavičku X-Pager-Key. Limit je jedna přijatá místní stránka za 10 s. HTTP 202 značí přijetí do fronty, 409 nepřipravený vysílač, 422 filtr a 429 časový limit. Příklad akce HA po instalaci balíčku:
+
+```yaml
+action: rest_command.dapnet_local
+data:
+  kind: local
+  message: "OK5TVR test"
+```
+
+### Skupiny DAPNET
+
+Přidělené skupiny se nezjišťují z časových slotů. Volitelný [skript Python 3](integrations/groups.py) využívá [detail vysílače](https://dapnet-core.github.io/api-docs/) GET /transmitters/{id} s polem groups nebo transmitterGroupNames. Na počítači ve stejné LAN nastav proměnné prostředí DAPNET_API (základ HTTPS API bez /transmitters), DAPNET_CALL (např. ok5tvr), PAGER_URL a PAGER_KEY jako pro HA. Pro Basic autentizaci přidej DAPNET_USER a DAPNET_PASSWORD uživatelského účtu. AuthKey vysílače sem nepatří. Spusť `python3 integrations/groups.py` např. každou hodinu. API se liší podle uzlu. Bez dostupných dat zůstane přehled prázdný, u poslední aktualizace se zobrazuje stáří. ESP32 ukládá seznam do restartu v RAM.
+
+### Maják APRS-IS
+
+Ve Službách zadej vlastní značku s volným SSID 1–15, APRS-IS passcode, polohu ve stupních (sever a východ kladně) a interval 10–120 minut. Výchozí interval je 30 minut. Zapnutí a uložení zveřejní polohu. Použij jen údaje určené ke zveřejnění. Při změně značky vysílače nejprve maják vypni.
+
+Výchozí stav je vypnuto. Při připraveném DAPNET TX a ověřeném přihlášení do rotate.aprs2.net na TCP 14580 odešle stanice poziční paket se symbolem /], textem DAPNET POCSAG 1200 a nominálním kmitočtem v MHz bez kalibrační korekce. Maják nepoužívá rádiový modul SX1278. Stav Sent potvrzuje zápis na TCP spojení. APRS-IS i připojení DAPNET jsou nešifrované. [Připojení k APRS-IS](https://www.aprs-is.net/connecting.aspx).

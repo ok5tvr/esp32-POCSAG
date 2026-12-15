@@ -6,8 +6,9 @@ const char UI[] PROGMEM=R"PAGE(<!doctype html>
 *{box-sizing:border-box}body{margin:auto;max-width:980px;padding:20px;background:#0b1521;color:#e5f1fc;font:15px system-ui}header,nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:23px;margin:6px 0}small,label,th{color:#a7bed2;font-weight:500}nav{margin:22px 0}button,input{font:inherit;color:inherit;background:#20374c;border:1px solid #33516d;border-radius:9px;padding:10px;max-width:100%}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}.on,button:hover:enabled{color:#08241c;background:#58e4bd}article{padding:18px;border:1px solid #294054;background:#122335;border-radius:15px;margin-bottom:14px;overflow:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.grid b{display:block;font:600 19px monospace;margin:7px 0}#slots{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:14px 0}i{text-align:center;background:#24394e;font:16px monospace;padding:10px 0;border-radius:5px}.now{outline:2px solid #ffbc54}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:9px 5px;border-bottom:1px solid #304557}td:last-child{overflow-wrap:anywhere;max-width:300px}input:not([type=checkbox]){display:block;width:100%;margin-top:5px}form .grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:20px}#msg{color:#ffc973;position:sticky;top:0;background:#0b1521;z-index:2}pre{line-height:1.6}#state{color:#58e4bd}button{font-weight:550}@media(max-width:600px){body{padding:10px}#slots{grid-template-columns:repeat(8,1fr)}article{padding:12px}nav{gap:4px}button{font-size:13px;padding:9px}}
 #filters label{display:block;margin:16px 0 6px}textarea{width:100%;padding:10px;background:#0b1521;color:inherit;border:1px solid #33516d;border-radius:8px;resize:vertical;font:15px monospace}#filters small{display:block;margin:6px 0 12px;line-height:1.55}#example{font-size:13px;margin-top:8px}
 #slotBox{margin:18px 0;padding:16px 0;border-block:1px solid #33516d}#slotKeys{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:12px 0}#slotKeys button{padding:10px 0}#slotKeys button:disabled{opacity:.75}.excluded{background:#465369;text-decoration:line-through}#selectionInfo{display:block;margin:10px 0}#slotBox label{display:block;margin:12px 0}
+.bars{display:flex;align-items:end;gap:6px;overflow:auto;padding-top:16px}.bars>div{flex:1;min-width:30px;text-align:center;font:12px monospace}.bars small{display:block;border-top:1px solid #78a1bb;padding:6px 0}#feeds{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));overflow-wrap:anywhere}#svc hr{margin:22px 0;border:1px solid #294054}
 </style>
-<header><div><small>ESP32　/　POCSAG 1200　/　v0.3.3</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
+<header><div><small>ESP32　/　POCSAG 1200　/　v0.4.0</small><h1 id="title">DAPNET</h1></div><b id="state">…</b><button id="lang"></button></header>
 <nav></nav><p id="msg" role="status"></p>
 <section><article><div id="metrics" class="grid"></div></article>
 <article><b id="slotTitle"></b><div id="slots"></div><small id="legend"></small></article>
@@ -25,12 +26,32 @@ const char UI[] PROGMEM=R"PAGE(<!doctype html>
 <section hidden><article class="bar"><button id="wake">OLED</button><button id="test"></button><button id="restart"></button></article>
 <article><b id="otaLabel"></b><input type="file" id="file" accept=".bin"><p><button id="ota">OTA</button></p></article>
 <article><b id="logTitle"></b><pre id="log"></pre></article></section>
+<section hidden>
+<article><b id="period"></b><p id="statHint"></p><div class="grid" id="totals"></div></article>
+<article><b id="airTitle"></b><div class="bars" id="air"></div><small id="airLabel"></small></article>
+<article><b id="hourTitle"></b><div class="bars" id="hourly"></div></article>
+<article><b id="ricTitle"></b><table><thead><tr><th>RIC</th><th>RX</th><th>TX</th></tr></thead><tbody id="ricBody"></tbody></table></article></section>
+<section hidden>
+<article><div id="feeds" class="grid"></div></article>
+<article><form id="message"><b id="own"></b><p><input name="text" maxlength="120" pattern="[ -~]+" required placeholder="ASCII"></p><button id="submitPage"></button></form></article>
+<article><form id="svc">
+<label><input name="home" type="checkbox" value="1"> Home Assistant / REST</label>
+<p id="keyNote"></p><input id="apiKey" type="password" readonly autocomplete="off"><button type="button" id="showKey"></button>
+<label><input name="rotate" type="checkbox" value="1"><span id="rotateLabel"></span></label>
+<hr><label><input name="aprs" type="checkbox" value="1"> APRS-IS · /]</label><p id="privacy"></p>
+<div class="grid">
+<label>APRS CALL-SSID<input name="id" maxlength="9"></label>
+<label>APRS-IS passcode<input type="password" autocomplete="new-password" name="passcode" maxlength="5"></label>
+<label>Latitude °<input name="lat" inputmode="decimal"></label>
+<label>Longitude °<input name="lon" inputmode="decimal"></label>
+<label>Interval (min)<input type="number" min="10" max="120" name="minutes"></label></div>
+<button class="on" id="saveSvc"></button></form></article></section>
 <script>
 const $=id=>document.getElementById(id),en=localStorage.lang==='en',L=(a,b)=>en?b:a;
 document.documentElement.lang=en?'en':'cs';
 let cfg,tab=0,start=0,busy=false,polling=false;
-const tabs=[L('Přehled','Overview'),L('Historie','History'),L('Nastavení','Settings'),L('Servis','Service')];
-function select(i){tab=i;document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.className=i===j?'on':'');poll()}
+const tabs=[L('Přehled','Overview'),L('Historie','History'),L('Nastavení','Settings'),L('Servis','Service'),L('Statistiky','Statistics'),L('Služby','Integrations')];
+function select(i){tab=i;nextStats=0;document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.className=i===j?'on':'');poll()}
 tabs.forEach((v,i)=>{let b=document.createElement('button');b.textContent=v;b.onclick=()=>select(i);document.querySelector('nav').append(b)});
 $('lang').textContent=en?'CZ':'EN';$('lang').onclick=()=>{localStorage.lang=en?'cs':'en';location.reload()};
 $('legend').textContent=L('Zelená = vybráno pro TX • přeškrtnuté = vynecháno • oranžová = aktuální slot','Green = selected for TX • crossed out = excluded • orange = current slot');
@@ -81,11 +102,52 @@ if(show!==$('text').checked||page!==start)return;
 $('page').textContent=(page/10+1)+' / 10';$('prev').disabled=!page;$('next').disabled=page===90||rows.length<10;
 $('rows').replaceChildren();$('head').replaceChildren();
 function row(id,values,tag){let tr=document.createElement('tr');for(let v of values){let cell=document.createElement(tag);cell.textContent=v;tr.append(cell)}$(id).append(tr)}
-row('head',['UTC','RIC','Fn',L('Délka','Length'),L('Stav','State'),...(show?[L('Zpráva','Message')]:[])],'th');
-for(let r of rows){r[0]=clock(r[0]);row('rows',r,'td')}
+row('head',['UTC','RIC','Fn',L('Typ','Type'),L('Délka','Length'),L('Stav','State'),...(show?[L('Zpráva','Message')]:[])],'th');
+for(let r of rows){r[0]=clock(r[0]);r.splice(3,0,types[r.splice(5,1)[0]]);row('rows',r,'td')}
 }
 $('prev').onclick=()=>{start=Math.max(0,start-10);poll()};$('next').onclick=()=>{start=Math.min(90,start+10);poll()};$('text').onchange=()=>{$('rows').replaceChildren();poll()};
-async function poll(){if(!cfg||busy||polling)return;polling=true;try{render(await get('status'));if(tab===1)await historyView()}catch{$('state').textContent=L('Bez spojení','Disconnected')}finally{polling=false}}
+const types=en?['Other','Time','ID','DX Cluster','Personal','Local','Weather','Alert']:['Ostatní','Čas','ID','DX Cluster','Osobní','Lokální','Počasí','Alarm'];
+function bars(id,values,labels){
+ const max=Math.max(1,...values);$(id).replaceChildren();
+ values.forEach((v,i)=>{const box=document.createElement('div'),col=document.createElement('div'),txt=document.createElement('small');
+ col.style.height=(100*v/max)+'px';col.style.background='#58e4bd';box.title=labels[i]+' · '+v;txt.textContent=labels[i];
+ box.append(String(v),col,txt);$(id).append(box)})
+}
+let nextStats=0;
+async function trafficView(){
+ if(Date.now()<nextStats)return;
+ const t=await get('traffic');nextStats=Date.now()+5000;
+ $('period').textContent=L('Posledních 24 hodin','Last 24 hours');
+ $('statHint').textContent=t.available?L('Od startu • 96 intervalů po 15 minutách','Since boot • 96 intervals of 15 minutes'):L('Nedostatek RAM','Insufficient RAM');
+ grid('totals',[['RX',t.rx],['TX',t.tx],[types[5],t.local],[L('Filtrováno','Filtered'),t.filtered],[L('Ztráty','Losses'),t.lost]]);
+ $('airTitle').textContent=L('Vysílací čas podle slotu (s)','Airtime by slot (s)');
+ $('airLabel').textContent=L('Odhad podle délky úspěšně odvysílaných rámců','Estimated from successful frame lengths');
+ bars('air',t.duration.map(v=>Number((v/1000).toFixed(1))),digits);
+ $('hourTitle').textContent=L('Počet TX za hodinu • nejnovější vpravo','Hourly TX count • latest on right');
+ bars('hourly',t.hours,t.hours.map((_,i)=>String(i-23)+'h'));
+ $('ricTitle').textContent=L('Provoz podle RIC','Traffic by RIC');
+ $('ricBody').replaceChildren();
+ for(const r of t.rics.sort((a,b)=>b[1]-a[1])){const tr=document.createElement('tr');for(const v of r){let td=document.createElement('td');td.textContent=v===-1?types[0]:v;tr.append(td)}$('ricBody').append(tr)}
+ const age=(v,a)=>v?v+' · '+Math.floor(a/60)+' min':'—';
+ grid('feeds',[[L('Skupiny DAPNET','DAPNET groups'),age(t.groups,t.groupAge)],[types[6],age(t.weather,t.weatherAge)],[types[7],age(t.alert,t.alertAge)],['APRS-IS',t.aprs===1?age(L('Odesláno','Sent'),t.last):t.aprs<0?'ERR':$('svc').elements.aprs.checked?'WAIT':'OFF']]);
+}
+async function initServices(){
+ const o=await get('services'),f=$('svc').elements;
+ for(const k of ['id','lat','lon','minutes']) f[k].value=o[k];
+ for(const k of ['home','aprs']) f[k].checked=!!o[k];
+ $('apiKey').value=o.key;
+ $('keyNote').textContent=L('Po zapnutí a uložení se zpřístupní klíč X-Pager-Key pro místní síť.','Enable and save to get a LAN X-Pager-Key.');
+ $('showKey').textContent=L('Zobrazit / skrýt klíč','Show / hide key');
+ $('showKey').onclick=()=>{$('apiKey').type=$('apiKey').type==='password'?'text':'password'};
+ $('rotateLabel').textContent=L(' Vyměnit klíč',' Rotate key');
+ $('privacy').textContent=L('Zveřejní polohu a kmitočet na APRS-IS. Použij vlastní volné SSID a APRS passcode. Prázdný kód ponechá uložený.','Publishes coordinates and frequency on APRS-IS. Use an unused SSID and APRS passcode. Blank keeps existing code.');
+ $('own').textContent=L('Zpráva na vlastní RIC ','Local message to RIC ')+(cfg.ric||'—');
+ $('submitPage').textContent=L('Zařadit do fronty','Queue page');
+ $('message').onsubmit=e=>{e.preventDefault();if(confirm('TX → '+cfg.ric+'?'))post('local',new URLSearchParams(new FormData(e.target)))};
+ $('saveSvc').textContent=$('save').textContent;
+ $('svc').onsubmit=e=>{e.preventDefault();if(confirm((f.aprs.checked?$('privacy').textContent+' ':'')+$('save').textContent+'?'))post('services',new URLSearchParams(new FormData(e.target)),true)};
+}
+async function poll(){if(!cfg||busy||polling)return;polling=true;try{render(await get('status'));if(tab===1)await historyView();if(tab>=4)await trafficView()}catch{$('state').textContent=L('Bez spojení','Disconnected')}finally{polling=false}}
 async function post(path,body,reset=false){
 if(busy)return;busy=true;$('msg').textContent='…';
 try{await get(path,{method:'POST',headers:{'X-Dapnet':cfg.token},body});$('msg').textContent=reset?L('Restartuji. Ověř IP na OLED.','Restarting. Check IP on OLED.'):path==='test'?L('Test ve frontě','Test queued'):'OK';if(reset){setTimeout(()=>location.reload(),9000);return}}
@@ -146,7 +208,7 @@ $('wifiOnly').onclick=()=>{
 $('settings').onsubmit=e=>{e.preventDefault();if(wifiValid()&&confirm($('save').textContent+'?'))post('save',new URLSearchParams(new FormData(e.target)),true)};
 for(let k of ['wake','restart','test'])$(k).onclick=()=>{if(k==='wake'||confirm($(k).textContent+'?'))post(k,null,k==='restart')};
 $('ota').disabled=!!cfg.tx;$('ota').onclick=()=>{let file=$('file').files[0];if(file&&confirm('OTA '+file.name+'?')){let f=new FormData();f.append('firmware',file);post('ota',f,true)}};
-select(cfg.ap?2:0);setInterval(poll,1200)
+await initServices();select(cfg.ap?2:0);setInterval(poll,1200)
 }
 init().catch(()=>{$('msg').textContent=L('Obnov stránku','Reload page')})
 </script></html>)PAGE";

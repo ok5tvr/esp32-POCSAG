@@ -1,0 +1,88 @@
+# Home Assistant package. Replace example entity IDs and provide the secrets.
+rest:
+  - resource: !secret pager_url
+    headers:
+      X-Pager-Key: !secret pager_key
+    scan_interval: 30
+    timeout: 8
+    sensor:
+      - name: DAPNET TX count
+        unique_id: esp32_dapnet_tx
+        value_template: "{{ value_json.tx }}"
+      - name: DAPNET RX count
+        unique_id: esp32_dapnet_rx
+        value_template: "{{ value_json.rx }}"
+    binary_sensor:
+      - name: DAPNET TX ready
+        unique_id: esp32_dapnet_ready
+        value_template: "{{ value_json.ready == 1 }}"
+rest_command:
+  dapnet_local:
+    url: !secret pager_url
+    method: POST
+    headers:
+      X-Pager-Key: !secret pager_key
+    content_type: application/x-www-form-urlencoded
+    payload: "kind={{ kind | default('local') | urlencode }}&text={{ message | urlencode }}&display={{ display | default(0) }}"
+automation:
+  - alias: DAPNET weather
+    id: esp32_dapnet_weather
+    triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+    conditions:
+      - condition: template
+        value_template: "{{ is_number(states('sensor.outdoor_temperature')) and is_number(states('sensor.outdoor_humidity')) and is_number(states('sensor.outdoor_pressure')) }}"
+    actions:
+      - action: rest_command.dapnet_local
+        data:
+          kind: weather
+          display: "{{ 0 if now().minute == 0 else 1 }}"
+          message: >-
+            WX {{ states('sensor.outdoor_temperature') | float | round(1) }} C
+            RH {{ states('sensor.outdoor_humidity') | float | round }} %
+            P {{ states('sensor.outdoor_pressure') | float | round(1) }} hPa
+  - alias: DAPNET infrastructure
+    id: esp32_dapnet_infrastructure
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.nas_online
+        from: "on"
+        to: "off"
+        for: "00:02:00"
+        id: down
+      - trigger: state
+        entity_id: binary_sensor.nas_online
+        from: "off"
+        to: "on"
+        id: up
+    actions:
+      - action: rest_command.dapnet_local
+        data:
+          kind: alert
+          message: "{{ 'ALERT NAS OFFLINE' if trigger.id == 'down' else 'NAS ONLINE' }}"
+        response_variable: result
+        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: "{{ result is not defined or result is none or result.status | default(0) != 202 }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              title: DAPNET
+              message: "NAS {{ trigger.id }} - pager submission failed"
+  - alias: DAPNET link
+    id: esp32_dapnet_link
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.dapnet_tx_ready
+        to:
+          - "off"
+          - "unavailable"
+        for: "00:03:00"
+    actions:
+      - action: persistent_notification.create
+        data:
+          title: DAPNET
+          message: "Check ESP32, DAPNET connection and clock."
+          notification_id: dapnet_link

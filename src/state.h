@@ -75,6 +75,7 @@ struct Entry {
   unsigned id, ric, fn, len;
   uint32_t when;
   const char *status;
+  uint8_t kind;
   char msg[241];
 };
 struct Event {
@@ -103,7 +104,7 @@ void recordPage(Page &p, const char *status, bool timed) {
        p.fn,
        unsigned(strlen(p.msg)),
        timed ? uint32_t(time(nullptr)) : 0,
-       status,
+       status, p.kind,
        {}};
   strcpy(e.msg, p.msg);
 }

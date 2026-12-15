@@ -5,6 +5,7 @@
 
 struct Page {
   unsigned ric, fn, id;
+  uint8_t kind;
   bool numeric;
   char msg[241];
   uint32_t arrival;

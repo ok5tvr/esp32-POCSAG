@@ -9,6 +9,7 @@
 #endif
 #include "radio.h"
 #include "state.h"
+#include "services.h"
 #include "web.h"
 static_assert(POWER_DBM >= 2 && POWER_DBM <= 17, "Use 2..17 dBm");
 static_assert(OFFSET_HZ >= -3000 && OFFSET_HZ <= 3000, "Check calibration");
@@ -36,14 +37,18 @@ void disconnectNode() {
   note("DAPNET disconnected");
   for (unsigned i = 0; i < count; i++)
     markPage(queueBuf[(head + i) % 48], "DROP");
+  if(traffic){ Guard g; traffic->current(uptimeSec()).failed+=count; }
   dropped += count;
   count = head = 0;
   retryAt = millis() + 30000;
 }
 void enqueue(Page &p) {
+  if(!p.kind) p.kind=classify(p.ric,p.msg,cfg.ric);
+  if(traffic){Guard g;traffic->incoming(uptimeSec(),p.ric,p.kind>=LOCAL_MSG);}
   if (cfg.tx) {
     const char *reason = filtersReady ? filters.check(rxPattern, p.ric, p.msg) : "FILTER ERR";
     if (reason) {
+      if(traffic){Guard g;traffic->current(uptimeSec()).filtered++;}
       ++filteredCount;
       recordPage(p, reason, validTime());
       return;
@@ -55,8 +60,10 @@ void enqueue(Page &p) {
     queueBuf[(head + count++) % 48] = p;
   } else {
     recordPage(p, !cfg.tx ? "MON" : slots && !txSlots(slots, cfg.slotSelection) ? "NO SLOT" : "DROP", validTime());
-    if (cfg.tx)
+    if (cfg.tx) {
+      if(traffic){Guard g;traffic->current(uptimeSec()).failed++;}
       dropped++;
+    }
   }
 }
 void processLine(char *s) {
@@ -114,7 +121,7 @@ void network() {
       return;
     online = true;
     lastRx = millis();
-    linkTcp.printf("[OK5TVR-TTGO v0.3.3 %s %s]\n", cfg.call, cfg.key);
+    linkTcp.printf("[OK5TVR-TTGO v0.4.0 %s %s]\n", cfg.call, cfg.key);
   }
   for (int i = 0; i < 1024 && online && linkTcp.available(); i++) {
     int c = linkTcp.read();
@@ -140,6 +147,7 @@ void dispatch() {
     return;
   Page &p = queueBuf[head];
   if (!validTime() || millis() - p.arrival > 120000) {
+    if(traffic){Guard g;traffic->current(uptimeSec()).failed++;}
     markPage(p, "DROP");
     dropped++;
   } else {
@@ -159,9 +167,16 @@ void dispatch() {
     sending = false;
     markPage(p, ok ? "TX" : "ERR");
     note(ok ? "TX complete" : "Radio error");
-    if (ok)
+    if (ok) {
+      if(traffic){
+        Guard g;
+        unsigned slot=((uint64_t(now.tv_sec)*1000+now.tv_usec/1000)/6400)%16;
+        traffic->sent(uptimeSec(),p.ric,slot,frame.n);
+      }
       transmitted++;
+    }
     else {
+      if(traffic){Guard g;traffic->current(uptimeSec()).failed++;}
       errors++;
       radioOK = false;
     }
@@ -287,12 +302,12 @@ void wifiTick() {
 }
 void setup() {
   Serial.begin(115200);
-  Serial.println("DAPNET v0.3.3 | USB: SHOW / AP / RESTART / WIFI RESET");
+  Serial.println("DAPNET v0.4.0 | USB: SHOW / AP / RESTART / WIFI RESET");
   pinMode(0, INPUT_PULLUP);
   lockState = xSemaphoreCreateMutex();
   oledMutex = xSemaphoreCreateMutex();
   configASSERT(oledMutex);
-  testQueue = xQueueCreate(1, sizeof(Page));
+  testQueue = xQueueCreate(4, sizeof(Page));
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   loadConfig();
@@ -331,6 +346,9 @@ void setup() {
     oled = false;
   }
   xTaskCreatePinnedToCore(readButton, "button", 2048, nullptr, 1, nullptr, 0);
+  loadServices();
+  if(opt.aprs && xTaskCreatePinnedToCore(aprsWorker,"aprs",5120,nullptr,1,nullptr,0)!=pdPASS)
+    aprsStatus=-1;
   xTaskCreatePinnedToCore(serve, "http", 12288, nullptr, 1, nullptr, 0);
 }
 void loop() {
